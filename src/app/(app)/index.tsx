@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -47,6 +48,7 @@ export default function HomeScreen() {
   const [isBackupBannerDismissed, setBackupBannerDismissed] = useState(false);
   const [isLinkingGoogle, setLinkingGoogle] = useState(false);
   const titleInputRef = useRef<TextInput>(null);
+  const searchInputRef = useRef<TextInput>(null);
 
   const selectionMode = selectedNoteIds.size > 0;
   const trimmedQuery = query.trim();
@@ -90,6 +92,7 @@ export default function HomeScreen() {
   }, [isLinkingGoogle, signIn]);
 
   const openComposer = useCallback((noteId?: string, title?: string, sourceNoteId?: string) => {
+    searchInputRef.current?.blur();
     setEditingNoteId(noteId ?? null);
     setCloningNoteId(sourceNoteId ?? null);
     setDraftTitle(title ?? '');
@@ -107,13 +110,16 @@ export default function HomeScreen() {
     (noteId: string) => {
       const sourceNote = notes.find((note) => note.id === noteId);
       if (!sourceNote) return;
-      openComposer(undefined, `${sourceNote.title} Copy`, sourceNote.id);
+      openComposer(undefined, `${sourceNote.title}`, sourceNote.id);
     },
     [notes, openComposer],
   );
 
   const closeComposer = useCallback(() => {
     if (isSubmittingNote) return;
+    titleInputRef.current?.blur();
+    searchInputRef.current?.blur();
+    Keyboard.dismiss();
     setDraftTitle('');
     setEditingNoteId(null);
     setCloningNoteId(null);
@@ -132,12 +138,18 @@ export default function HomeScreen() {
     try {
       if (editingNoteId) {
         await updateNote(editingNoteId, cleaned);
+        titleInputRef.current?.blur();
+        Keyboard.dismiss();
         setComposerOpen(false);
       } else if (cloningNoteId) {
         await cloneNote(cloningNoteId, cleaned);
+        titleInputRef.current?.blur();
+        Keyboard.dismiss();
         setComposerOpen(false);
       } else {
         const note = await createNote(cleaned);
+        titleInputRef.current?.blur();
+        Keyboard.dismiss();
         setComposerOpen(false);
         router.push({ pathname: '/(app)/notes/[id]', params: { id: note.id } });
       }
@@ -343,6 +355,8 @@ export default function HomeScreen() {
               <View style={styles.searchContainer}>
                 <Feather name="search" size={16} color={theme.muted} style={styles.searchIcon} />
                 <TextInput
+                  key="search-input-field-notes-list"
+                  ref={searchInputRef}
                   value={query}
                   onChangeText={setQuery}
                   placeholder="Search notes…"
@@ -509,7 +523,10 @@ function NoteComposer({
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      inputRef.current?.blur();
+      return;
+    }
     const focusTimer = setTimeout(() => inputRef.current?.focus(), 120);
     return () => clearTimeout(focusTimer);
   }, [visible, inputRef]);
@@ -529,6 +546,7 @@ function NoteComposer({
       </Text>
 
       <TextInput
+        key="note-composer-title-input"
         ref={inputRef}
         value={title}
         onChangeText={onChangeTitle}
@@ -537,7 +555,7 @@ function NoteComposer({
         style={styles.modalInput}
         returnKeyType="done"
         onSubmitEditing={onSubmit}
-        editable={!isSubmitting}
+        editable={visible && !isSubmitting}
       />
 
       <View style={styles.modalActions}>

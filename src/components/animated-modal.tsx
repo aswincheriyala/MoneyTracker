@@ -28,6 +28,7 @@ export function AnimatedModal({ visible, onClose, children, maxHeight = '85%' }:
     if (visible) {
       progress.value = withSpring(1, SPRING_CONFIG);
     } else {
+      Keyboard.dismiss();
       progress.value = withTiming(0, { duration: 180 }, (finished) => {
         'worklet';
         if (finished) scheduleOnRN(setIsRendered, false);
@@ -80,7 +81,7 @@ export function AnimatedModal({ visible, onClose, children, maxHeight = '85%' }:
   if (!isRendered) return null;
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'box-none' : 'none'}>
       <Animated.View style={[styles.backdrop, backdropStyle]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Dismiss" />
         <Animated.View style={[styles.keyboardContainer, keyboardStyle]} pointerEvents="box-none">

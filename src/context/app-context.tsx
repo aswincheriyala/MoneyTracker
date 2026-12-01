@@ -9,12 +9,12 @@ import {
   mergeGuestDataIntoAccount,
   PendingChange,
 } from '@/lib/guest-migration';
+import { signInWithGoogle, signOutUser, supabase } from '@/lib/supabase';
 import {
   buildSyncBatch,
   getSyncRetryDelayMs,
   reconcileRemoteWithPending,
 } from '@/lib/sync-helpers';
-import { signInWithGoogle, signOutUser, supabase } from '@/lib/supabase';
 import { AppUser, EntryStatus, MoneyEntry, MoneyNote } from '@/types/finance';
 
 const STORAGE_KEY = 'moneytracker:data:v2';
@@ -565,7 +565,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const timestamp = new Date().toISOString();
     const newNote: MoneyNote = {
-      id: makeId(), userId: user.id, title: title?.trim() || `${original.title} Copy`, createdAt: timestamp, updatedAt: timestamp,
+      id: makeId(), userId: user.id, title: title?.trim() || `${original.title}`, createdAt: timestamp, updatedAt: timestamp,
     };
     const clonedEntries = current.entries.filter((entry) => entry.noteId === noteId).map((entry): MoneyEntry => ({
       ...entry,
