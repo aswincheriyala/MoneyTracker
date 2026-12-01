@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import {
   emptyLocalData,
@@ -8,12 +9,19 @@ import {
   mergeGuestDataIntoAccount,
   PendingChange,
 } from '@/lib/guest-migration';
+import {
+  buildSyncBatch,
+  getSyncRetryDelayMs,
+  reconcileRemoteWithPending,
+} from '@/lib/sync-helpers';
 import { signInWithGoogle, signOutUser, supabase } from '@/lib/supabase';
 import { AppUser, EntryStatus, MoneyEntry, MoneyNote } from '@/types/finance';
 
 const STORAGE_KEY = 'moneytracker:data:v2';
 const LEGACY_STORAGE_KEY = 'moneytracker:data:v1';
 const GUEST_MODE_KEY = 'moneytracker:guest-mode:v1';
+const AUTO_SYNC_DEBOUNCE_MS = 2500;
+const FOREGROUND_SYNC_STALE_MS = 60_000;
 export const GUEST_USER_ID = 'guest';
 
 const GUEST_USER: AppUser = {
@@ -100,49 +108,46 @@ async function syncLocalData(userId: string, localData: LocalData): Promise<{ no
   if (!supabase) throw new Error('Supabase is not configured.');
 
   const remoteData = await readRemoteData(userId);
-  const remoteNotes = new Map(remoteData.notes.map((note) => [note.id, note]));
-  const remoteEntries = new Map(remoteData.entries.map((entry) => [entry.id, entry]));
-  const latestChanges = new Map<string, PendingChange>();
-  for (const change of localData.changes) {
-    const entityId = 'note' in change ? change.note.id
-      : 'noteId' in change ? change.noteId
-        : 'entry' in change ? change.entry.id
-          : change.entryId;
-    latestChanges.set(`${change.kind.includes('note') ? 'note' : 'entry'}:${entityId}`, change);
+  const { notesToUpsert, entriesToUpsert, entryIdsToDelete, noteIdsToDelete } = buildSyncBatch(
+    localData.changes,
+    remoteData.notes,
+    remoteData.entries,
+  );
+
+  if (
+    notesToUpsert.length === 0 &&
+    entriesToUpsert.length === 0 &&
+    entryIdsToDelete.length === 0 &&
+    noteIdsToDelete.length === 0
+  ) {
+    return remoteData;
   }
 
-  const noteUpserts = [...latestChanges.values()].filter((change): change is Extract<PendingChange, { kind: 'upsert-note' }> => change.kind === 'upsert-note');
-  const entryUpserts = [...latestChanges.values()].filter((change): change is Extract<PendingChange, { kind: 'upsert-entry' }> => change.kind === 'upsert-entry');
-  const entryDeletes = [...latestChanges.values()].filter((change): change is Extract<PendingChange, { kind: 'delete-entry' }> => change.kind === 'delete-entry');
-  const noteDeletes = [...latestChanges.values()].filter((change): change is Extract<PendingChange, { kind: 'delete-note' }> => change.kind === 'delete-note');
-
-  for (const { note } of noteUpserts) {
-    const serverNote = remoteNotes.get(note.id);
-    if (!serverNote || note.updatedAt >= serverNote.updatedAt) {
-      const { error } = await supabase.from('money_notes').upsert(noteToSupabase(note));
-      if (error) throw error;
-    }
+  if (notesToUpsert.length > 0) {
+    const { error } = await supabase.from('money_notes').upsert(notesToUpsert.map(noteToSupabase));
+    if (error) throw error;
   }
-  for (const { entry } of entryUpserts) {
-    const serverEntry = remoteEntries.get(entry.id);
-    if (!serverEntry || entry.updatedAt >= serverEntry.updatedAt) {
-      const { error } = await supabase.from('money_entries').upsert(entryToSupabase(entry));
-      if (error) throw error;
-    }
+  if (entriesToUpsert.length > 0) {
+    const { error } = await supabase
+      .from('money_entries')
+      .upsert(entriesToUpsert.map(entryToSupabase));
+    if (error) throw error;
   }
-  for (const change of entryDeletes) {
-    const serverEntry = remoteEntries.get(change.entryId);
-    if (!serverEntry || change.deletedAt >= serverEntry.updatedAt) {
-      const { error } = await supabase.from('money_entries').delete().eq('id', change.entryId).eq('user_id', userId);
-      if (error) throw error;
-    }
+  if (entryIdsToDelete.length > 0) {
+    const { error } = await supabase
+      .from('money_entries')
+      .delete()
+      .in('id', entryIdsToDelete)
+      .eq('user_id', userId);
+    if (error) throw error;
   }
-  for (const change of noteDeletes) {
-    const serverNote = remoteNotes.get(change.noteId);
-    if (!serverNote || change.deletedAt >= serverNote.updatedAt) {
-      const { error } = await supabase.from('money_notes').delete().eq('id', change.noteId).eq('user_id', userId);
-      if (error) throw error;
-    }
+  if (noteIdsToDelete.length > 0) {
+    const { error } = await supabase
+      .from('money_notes')
+      .delete()
+      .in('id', noteIdsToDelete)
+      .eq('user_id', userId);
+    if (error) throw error;
   }
 
   return readRemoteData(userId);
@@ -226,7 +231,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const userRef = useRef<AppUser | null>(null);
   const dataRef = useRef<LocalData>(emptyLocalData());
   const syncInProgressRef = useRef(false);
+  const queuedSyncRef = useRef(false);
   const initialSyncDoneRef = useRef(false);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryAttemptRef = useRef(0);
+  const runBackgroundSyncRef = useRef<() => void>(() => {});
+
+  const clearSyncTimers = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
 
   const applyLocalData = useCallback((nextData: LocalData) => {
     dataRef.current = nextData;
@@ -236,7 +257,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPendingChangeCount(nextData.changes.length);
   }, []);
 
-  const saveLocalData = useCallback(
+  const persistLocalData = useCallback(
     async (nextData: LocalData, targetUserId?: string) => {
       applyLocalData(nextData);
       const storageUserId = targetUserId ?? userRef.current?.id;
@@ -249,58 +270,102 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const performSync = useCallback(
     async (targetUserId: string) => {
-      if (syncInProgressRef.current) return;
+      if (syncInProgressRef.current) {
+        queuedSyncRef.current = true;
+        return;
+      }
 
+      clearSyncTimers();
       syncInProgressRef.current = true;
       setSyncing(true);
-      const startingData = dataRef.current;
-      const startingChangeIds = new Set(startingData.changes.map((change) => change.id));
       try {
-        const remoteData = await syncLocalData(targetUserId, startingData);
-        const latestData = dataRef.current;
-        const remainingChanges = latestData.changes.filter(
-          (change) => !startingChangeIds.has(change.id),
-        );
-        const pendingNoteIds = new Set<string>();
-        const pendingEntryIds = new Set<string>();
-        const deletedNoteIds = new Set<string>();
-        const deletedEntryIds = new Set<string>();
-        for (const change of remainingChanges) {
-          if ('note' in change) pendingNoteIds.add(change.note.id);
-          else if ('noteId' in change) {
-            pendingNoteIds.add(change.noteId);
-            deletedNoteIds.add(change.noteId);
-          } else if ('entry' in change) pendingEntryIds.add(change.entry.id);
-          else {
-            pendingEntryIds.add(change.entryId);
-            deletedEntryIds.add(change.entryId);
-          }
-        }
+        let shouldContinue = true;
+        while (shouldContinue) {
+          queuedSyncRef.current = false;
+          const startingData = dataRef.current;
+          const startingChangeIds = new Set(startingData.changes.map((change) => change.id));
+          const remoteData = await syncLocalData(targetUserId, startingData);
+          const nextData = reconcileRemoteWithPending(
+            remoteData,
+            dataRef.current,
+            startingChangeIds,
+          );
+          await persistLocalData(nextData, targetUserId);
+          retryAttemptRef.current = 0;
 
-        const noteMap = new Map(remoteData.notes.map((note) => [note.id, note]));
-        const entryMap = new Map(remoteData.entries.map((entry) => [entry.id, entry]));
-        for (const note of latestData.notes) {
-          if (pendingNoteIds.has(note.id)) noteMap.set(note.id, note);
+          shouldContinue =
+            queuedSyncRef.current &&
+            userRef.current?.id === targetUserId &&
+            !userRef.current?.isGuest;
         }
-        for (const entry of latestData.entries) {
-          if (pendingEntryIds.has(entry.id)) entryMap.set(entry.id, entry);
-        }
-        for (const noteId of deletedNoteIds) noteMap.delete(noteId);
-        for (const entryId of deletedEntryIds) entryMap.delete(entryId);
-
-        const nextData: LocalData = {
-          notes: [...noteMap.values()],
-          entries: [...entryMap.values()],
-          changes: remainingChanges,
-          lastSyncedAt: new Date().toISOString(),
-        };
-        await saveLocalData(nextData, targetUserId);
       } finally {
+        queuedSyncRef.current = false;
         syncInProgressRef.current = false;
         setSyncing(false);
       }
     },
-    [saveLocalData],
+    [clearSyncTimers, persistLocalData],
+  );
+
+  const scheduleRetry = useCallback(() => {
+    const activeUser = userRef.current;
+    if (!activeUser || activeUser.isGuest || !supabase) return;
+    if (dataRef.current.changes.length === 0) return;
+    if (retryTimerRef.current) return;
+
+    const delayMs = getSyncRetryDelayMs(retryAttemptRef.current);
+    retryAttemptRef.current += 1;
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      runBackgroundSyncRef.current();
+    }, delayMs);
+  }, []);
+
+  const runBackgroundSync = useCallback(async () => {
+    const activeUser = userRef.current;
+    if (!activeUser || activeUser.isGuest || !supabase) return;
+    try {
+      await performSync(activeUser.id);
+    } catch (error) {
+      console.warn('Background sync failed', error);
+      scheduleRetry();
+    }
+  }, [performSync, scheduleRetry]);
+
+  useEffect(() => {
+    runBackgroundSyncRef.current = () => {
+      void runBackgroundSync();
+    };
+  }, [runBackgroundSync]);
+
+  const scheduleDebouncedSync = useCallback(() => {
+    const activeUser = userRef.current;
+    if (!activeUser || activeUser.isGuest || !supabase) return;
+    if (dataRef.current.changes.length === 0) return;
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    retryAttemptRef.current = 0;
+
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      void runBackgroundSync();
+    }, AUTO_SYNC_DEBOUNCE_MS);
+  }, [runBackgroundSync]);
+
+  const saveLocalData = useCallback(
+    async (nextData: LocalData, targetUserId?: string) => {
+      await persistLocalData(nextData, targetUserId);
+      if (nextData.changes.length > 0) {
+        scheduleDebouncedSync();
+      }
+    },
+    [persistLocalData, scheduleDebouncedSync],
   );
 
   const syncData = useCallback(async () => {
@@ -308,8 +373,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!activeUser || activeUser.isGuest) {
       throw new Error('Link a Google account to sync your data to the cloud.');
     }
+    retryAttemptRef.current = 0;
     await performSync(activeUser.id);
   }, [performSync]);
+
+  useEffect(() => {
+    return () => {
+      clearSyncTimers();
+    };
+  }, [clearSyncTimers]);
+
+  useEffect(() => {
+    if (!user || user.isGuest || !supabase) return;
+
+    const handleAppStateChange = (nextState: string) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        if (dataRef.current.changes.length > 0) {
+          clearSyncTimers();
+          void runBackgroundSync();
+        }
+        return;
+      }
+
+      if (nextState === 'active') {
+        const lastSyncedMs = dataRef.current.lastSyncedAt
+          ? Date.parse(dataRef.current.lastSyncedAt)
+          : 0;
+        const isStale = !lastSyncedMs || Date.now() - lastSyncedMs >= FOREGROUND_SYNC_STALE_MS;
+        if (dataRef.current.changes.length > 0 || isStale) {
+          void runBackgroundSync();
+        }
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+
+    let removeOnlineListener: (() => void) | undefined;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const handleOnline = () => {
+        if (dataRef.current.changes.length > 0) {
+          void runBackgroundSync();
+        }
+      };
+      window.addEventListener('online', handleOnline);
+      removeOnlineListener = () => window.removeEventListener('online', handleOnline);
+    }
+
+    return () => {
+      subscription.remove();
+      removeOnlineListener?.();
+    };
+  }, [clearSyncTimers, runBackgroundSync, user]);
 
   useEffect(() => {
     let active = true;
@@ -373,25 +487,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!user || user.isGuest || initialSyncDoneRef.current) return;
     initialSyncDoneRef.current = true;
     setInitialSyncing(true);
-    void syncData()
-      .catch((error) => console.warn('Initial data sync failed', error))
-      .finally(() => setInitialSyncing(false));
-  }, [syncData, user]);
-
-  useEffect(() => {
-    if (!user || user.isGuest) return;
-    const now = new Date();
-    const target = new Date(now);
-    target.setHours(22, 0, 0, 0);
-    const syncedAfterNightlyTime = lastSyncedAt && new Date(lastSyncedAt) >= target;
-    if (!lastSyncedAt) return;
-    if (syncedAfterNightlyTime) target.setDate(target.getDate() + 1);
-    const syncDelay = target <= now ? 0 : target.getTime() - now.getTime();
-    const timeout = setTimeout(() => {
-      void syncData().catch((error) => console.warn('Scheduled data sync failed', error));
-    }, syncDelay);
-    return () => clearTimeout(timeout);
-  }, [lastSyncedAt, syncData, user]);
+    void runBackgroundSync().finally(() => setInitialSyncing(false));
+  }, [runBackgroundSync, user]);
 
   const createNote = useCallback(async (title: string) => {
     const trimmedTitle = title.trim();
@@ -680,14 +777,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await performSync(appUser.id);
       } catch (error) {
         console.warn('Post-sign-in sync failed', error);
+        scheduleRetry();
       }
     }
-  }, [applyLocalData, performSync]);
+  }, [applyLocalData, performSync, scheduleRetry]);
 
   const signOut = useCallback(async () => {
     if (syncInProgressRef.current) {
       throw new Error('Wait for sync to finish before signing out.');
     }
+    clearSyncTimers();
+    retryAttemptRef.current = 0;
     const currentUser = userRef.current;
     if (currentUser && !currentUser.isGuest && supabase) {
       await signOutUser();
@@ -700,7 +800,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     applyLocalData(emptyLocalData());
     setUser(null);
     initialSyncDoneRef.current = false;
-  }, [applyLocalData]);
+  }, [applyLocalData, clearSyncTimers]);
 
   const value = useMemo<AppContextValue>(
     () => ({

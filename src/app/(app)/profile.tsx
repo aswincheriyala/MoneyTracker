@@ -306,7 +306,7 @@ export default function ProfileScreen() {
               <View style={styles.syncFooterRow}>
                 <View style={styles.flexShrink}>
                   <Text style={styles.metaLabel}>Last synced · {formattedLastSync}</Text>
-                  <Text style={styles.metaHint}>Auto-syncs nightly after 10:00 PM</Text>
+                  <Text style={styles.metaHint}>Auto-syncs automatically in the background</Text>
                 </View>
 
                 <Pressable
