@@ -1,22 +1,41 @@
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { router } from 'expo-router';
-import { useMemo } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function WelcomeScreen() {
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const { signIn, loading } = useAppData();
+  const { signIn, continueAsGuest, loading } = useAppData();
+  const [busyAction, setBusyAction] = useState<'guest' | 'google' | null>(null);
+
+  const handleContinueAsGuest = async () => {
+    if (loading || busyAction) return;
+    setBusyAction('guest');
+    try {
+      await continueAsGuest();
+      router.replace('/(app)');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to start local mode.';
+      Alert.alert('Unable to continue', message);
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const handleGoogleSignIn = async () => {
+    if (loading || busyAction) return;
+    setBusyAction('google');
     try {
       await signIn();
       router.replace('/(app)');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to start Google sign-in.';
       Alert.alert('Google sign-in unavailable', message);
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -26,7 +45,12 @@ export default function WelcomeScreen() {
         <Brand />
         <Hero />
         <FeatureList />
-        <SignInSection handleGoogleSignIn={handleGoogleSignIn} loading={loading} />
+        <SignInSection
+          handleContinueAsGuest={handleContinueAsGuest}
+          handleGoogleSignIn={handleGoogleSignIn}
+          loading={loading}
+          busyAction={busyAction}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -118,26 +142,71 @@ const FeatureRow = ({ title, body, mark }: { title: string; body: string; mark: 
   );
 };
 
-const SignInSection = ({ handleGoogleSignIn, loading }: { handleGoogleSignIn: () => void; loading: boolean }) => {
+const SignInSection = ({
+  handleContinueAsGuest,
+  handleGoogleSignIn,
+  loading,
+  busyAction,
+}: {
+  handleContinueAsGuest: () => void;
+  handleGoogleSignIn: () => void;
+  loading: boolean;
+  busyAction: 'guest' | 'google' | null;
+}) => {
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const isDisabled = loading || busyAction !== null;
 
   return (
     <View style={styles.signIn}>
       <View style={styles.divider} />
       <Text style={styles.welcome}>Start tracking</Text>
-      <Text style={styles.instruction}>Sign in. Sync everywhere.</Text>
-      <Pressable
-        style={({ pressed }) => [styles.googleButton, pressed && !loading && styles.googleButtonPressed]}
-        onPress={handleGoogleSignIn}
-        disabled={loading}
-        accessibilityRole="button"
-      >
-        <Text style={styles.googleMark}>G</Text>
-        <Text style={styles.googleButtonText}>{loading ? 'Preparing...' : 'Continue with Google'}</Text>
-        <Text style={styles.buttonArrow}>›</Text>
-      </Pressable>
-      <Text style={styles.securityNote}>SECURE SIGN-IN  /  GOOGLE</Text>
+      <Text style={styles.instruction}>
+        Start right away on this device, or sign in with Google to sync everywhere.
+      </Text>
+      <View style={styles.buttonStack}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.primaryActionButton,
+            pressed && !isDisabled && styles.googleButtonPressed,
+            isDisabled && styles.buttonDisabled,
+          ]}
+          onPress={handleContinueAsGuest}
+          disabled={isDisabled}
+          accessibilityRole="button"
+        >
+          {busyAction === 'guest' ? (
+            <ActivityIndicator size="small" color={theme.surface} />
+          ) : (
+            <>
+              <Text style={styles.googleButtonText}>Continue without an account</Text>
+              <Text style={styles.buttonArrow}>›</Text>
+            </>
+          )}
+        </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.googleSecondaryButton,
+            pressed && !isDisabled && styles.googleSecondaryPressed,
+            isDisabled && styles.buttonDisabled,
+          ]}
+          onPress={handleGoogleSignIn}
+          disabled={isDisabled}
+          accessibilityRole="button"
+        >
+          {busyAction === 'google' ? (
+            <ActivityIndicator size="small" color={theme.pine} />
+          ) : (
+            <>
+              <Text style={styles.googleMarkSecondary}>G</Text>
+              <Text style={styles.googleSecondaryText}>Continue with Google</Text>
+              <Text style={styles.buttonArrowSecondary}>›</Text>
+            </>
+          )}
+        </Pressable>
+      </View>
+      <Text style={styles.securityNote}>NO ACCOUNT REQUIRED  /  SYNC OPTIONAL</Text>
     </View>
   );
 };
@@ -322,8 +391,11 @@ const makeStyles = (theme: MoneyThemeColors) => StyleSheet.create({
     marginTop: 5,
     marginBottom: 20,
   },
-  googleButton: {
-    minHeight: 58,
+  buttonStack: {
+    gap: 10,
+  },
+  primaryActionButton: {
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -334,15 +406,34 @@ const makeStyles = (theme: MoneyThemeColors) => StyleSheet.create({
   googleButtonPressed: {
     backgroundColor: theme.pinePressed,
   },
-  googleMark: {
+  googleSecondaryButton: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    borderRadius: 5,
+    backgroundColor: theme.surface,
+    borderWidth: 1,
+    borderColor: theme.line,
+  },
+  googleSecondaryPressed: {
+    backgroundColor: theme.surfaceSoft,
+  },
+  googleMarkSecondary: {
     position: 'absolute',
     left: 18,
-    color: theme.sand,
-    fontSize: 19,
+    color: theme.pine,
+    fontSize: 18,
     fontWeight: '700',
   },
   googleButtonText: {
     color: theme.surface,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  googleSecondaryText: {
+    color: theme.ink,
     fontSize: 15,
     fontWeight: '700',
   },
@@ -352,6 +443,16 @@ const makeStyles = (theme: MoneyThemeColors) => StyleSheet.create({
     color: theme.sand,
     fontSize: 25,
     lineHeight: 28,
+  },
+  buttonArrowSecondary: {
+    position: 'absolute',
+    right: 18,
+    color: theme.muted,
+    fontSize: 24,
+    lineHeight: 28,
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
   securityNote: {
     marginTop: 18,

@@ -1,11 +1,27 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import {
+  emptyLocalData,
+  LocalData,
+  makeUuid as makeId,
+  mergeGuestDataIntoAccount,
+  PendingChange,
+} from '@/lib/guest-migration';
 import { signInWithGoogle, signOutUser, supabase } from '@/lib/supabase';
 import { AppUser, EntryStatus, MoneyEntry, MoneyNote } from '@/types/finance';
 
 const STORAGE_KEY = 'moneytracker:data:v2';
 const LEGACY_STORAGE_KEY = 'moneytracker:data:v1';
+const GUEST_MODE_KEY = 'moneytracker:guest-mode:v1';
+export const GUEST_USER_ID = 'guest';
+
+const GUEST_USER: AppUser = {
+  id: GUEST_USER_ID,
+  email: '',
+  displayName: 'Guest',
+  isGuest: true,
+};
 
 type SupabaseNote = {
   id: string;
@@ -28,28 +44,6 @@ type SupabaseEntry = {
   created_at: string;
   updated_at: string;
 };
-
-type PendingChange =
-  | { id: string; kind: 'upsert-note'; note: MoneyNote }
-  | { id: string; kind: 'delete-note'; noteId: string; deletedAt: string }
-  | { id: string; kind: 'upsert-entry'; entry: MoneyEntry }
-  | { id: string; kind: 'delete-entry'; entryId: string; deletedAt: string };
-
-type LocalData = {
-  notes: MoneyNote[];
-  entries: MoneyEntry[];
-  changes: PendingChange[];
-  lastSyncedAt?: string;
-};
-
-const emptyLocalData = (): LocalData => ({ notes: [], entries: [], changes: [] });
-
-function makeId(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
-    const random = Math.floor(Math.random() * 16);
-    return (character === 'x' ? random : (random & 0x3) | 0x8).toString(16);
-  });
-}
 
 function noteToSupabase(note: MoneyNote) {
   return {
@@ -202,11 +196,23 @@ interface AppContextValue {
   togglePaidStatus: (entryId: string, confirmed: boolean, paymentReference?: string) => Promise<void>;
   setEntriesPaidStatus: (entryIds: string[], confirmed: boolean) => Promise<void>;
   signIn: () => Promise<void>;
+  continueAsGuest: () => Promise<void>;
   signOut: () => Promise<void>;
   syncData: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
+
+function parseLocalData(raw: string | null): LocalData {
+  if (!raw) return emptyLocalData();
+  const parsed = JSON.parse(raw) as Partial<LocalData>;
+  return {
+    notes: parsed.notes ?? [],
+    entries: parsed.entries ?? [],
+    changes: parsed.changes ?? [],
+    lastSyncedAt: parsed.lastSyncedAt,
+  };
+}
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -217,72 +223,93 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [initialSyncing, setInitialSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>();
   const [pendingChangeCount, setPendingChangeCount] = useState(0);
+  const userRef = useRef<AppUser | null>(null);
   const dataRef = useRef<LocalData>(emptyLocalData());
   const syncInProgressRef = useRef(false);
   const initialSyncDoneRef = useRef(false);
 
-  const saveLocalData = useCallback(async (nextData: LocalData) => {
+  const applyLocalData = useCallback((nextData: LocalData) => {
     dataRef.current = nextData;
     setNotes(nextData.notes);
     setEntries(nextData.entries);
     setLastSyncedAt(nextData.lastSyncedAt);
     setPendingChangeCount(nextData.changes.length);
-    if (user) {
-      await AsyncStorage.setItem(accountStorageKey(user.id), JSON.stringify(nextData));
-    }
-  }, [user]);
+  }, []);
+
+  const saveLocalData = useCallback(
+    async (nextData: LocalData, targetUserId?: string) => {
+      applyLocalData(nextData);
+      const storageUserId = targetUserId ?? userRef.current?.id;
+      if (storageUserId) {
+        await AsyncStorage.setItem(accountStorageKey(storageUserId), JSON.stringify(nextData));
+      }
+    },
+    [applyLocalData],
+  );
+
+  const performSync = useCallback(
+    async (targetUserId: string) => {
+      if (syncInProgressRef.current) return;
+
+      syncInProgressRef.current = true;
+      setSyncing(true);
+      const startingData = dataRef.current;
+      const startingChangeIds = new Set(startingData.changes.map((change) => change.id));
+      try {
+        const remoteData = await syncLocalData(targetUserId, startingData);
+        const latestData = dataRef.current;
+        const remainingChanges = latestData.changes.filter(
+          (change) => !startingChangeIds.has(change.id),
+        );
+        const pendingNoteIds = new Set<string>();
+        const pendingEntryIds = new Set<string>();
+        const deletedNoteIds = new Set<string>();
+        const deletedEntryIds = new Set<string>();
+        for (const change of remainingChanges) {
+          if ('note' in change) pendingNoteIds.add(change.note.id);
+          else if ('noteId' in change) {
+            pendingNoteIds.add(change.noteId);
+            deletedNoteIds.add(change.noteId);
+          } else if ('entry' in change) pendingEntryIds.add(change.entry.id);
+          else {
+            pendingEntryIds.add(change.entryId);
+            deletedEntryIds.add(change.entryId);
+          }
+        }
+
+        const noteMap = new Map(remoteData.notes.map((note) => [note.id, note]));
+        const entryMap = new Map(remoteData.entries.map((entry) => [entry.id, entry]));
+        for (const note of latestData.notes) {
+          if (pendingNoteIds.has(note.id)) noteMap.set(note.id, note);
+        }
+        for (const entry of latestData.entries) {
+          if (pendingEntryIds.has(entry.id)) entryMap.set(entry.id, entry);
+        }
+        for (const noteId of deletedNoteIds) noteMap.delete(noteId);
+        for (const entryId of deletedEntryIds) entryMap.delete(entryId);
+
+        const nextData: LocalData = {
+          notes: [...noteMap.values()],
+          entries: [...entryMap.values()],
+          changes: remainingChanges,
+          lastSyncedAt: new Date().toISOString(),
+        };
+        await saveLocalData(nextData, targetUserId);
+      } finally {
+        syncInProgressRef.current = false;
+        setSyncing(false);
+      }
+    },
+    [saveLocalData],
+  );
 
   const syncData = useCallback(async () => {
-    if (!user) throw new Error('Sign in to sync your data.');
-    if (syncInProgressRef.current) return;
-
-    syncInProgressRef.current = true;
-    setSyncing(true);
-    const startingData = dataRef.current;
-    const startingChangeIds = new Set(startingData.changes.map((change) => change.id));
-    try {
-      const remoteData = await syncLocalData(user.id, startingData);
-      const latestData = dataRef.current;
-      const remainingChanges = latestData.changes.filter((change) => !startingChangeIds.has(change.id));
-      const pendingNoteIds = new Set<string>();
-      const pendingEntryIds = new Set<string>();
-      const deletedNoteIds = new Set<string>();
-      const deletedEntryIds = new Set<string>();
-      for (const change of remainingChanges) {
-        if ('note' in change) pendingNoteIds.add(change.note.id);
-        else if ('noteId' in change) {
-          pendingNoteIds.add(change.noteId);
-          deletedNoteIds.add(change.noteId);
-        } else if ('entry' in change) pendingEntryIds.add(change.entry.id);
-        else {
-          pendingEntryIds.add(change.entryId);
-          deletedEntryIds.add(change.entryId);
-        }
-      }
-
-      const noteMap = new Map(remoteData.notes.map((note) => [note.id, note]));
-      const entryMap = new Map(remoteData.entries.map((entry) => [entry.id, entry]));
-      for (const note of latestData.notes) {
-        if (pendingNoteIds.has(note.id)) noteMap.set(note.id, note);
-      }
-      for (const entry of latestData.entries) {
-        if (pendingEntryIds.has(entry.id)) entryMap.set(entry.id, entry);
-      }
-      for (const noteId of deletedNoteIds) noteMap.delete(noteId);
-      for (const entryId of deletedEntryIds) entryMap.delete(entryId);
-
-      const nextData: LocalData = {
-        notes: [...noteMap.values()],
-        entries: [...entryMap.values()],
-        changes: remainingChanges,
-        lastSyncedAt: new Date().toISOString(),
-      };
-      await saveLocalData(nextData);
-    } finally {
-      syncInProgressRef.current = false;
-      setSyncing(false);
+    const activeUser = userRef.current;
+    if (!activeUser || activeUser.isGuest) {
+      throw new Error('Link a Google account to sync your data to the cloud.');
     }
-  }, [saveLocalData, user]);
+    await performSync(activeUser.id);
+  }, [performSync]);
 
   useEffect(() => {
     let active = true;
@@ -293,11 +320,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const { data: sessionData } = await supabase.auth.getSession();
           const activeUser = sessionData.session?.user;
           if (activeUser && active) {
-            const appUser = {
+            const appUser: AppUser = {
               id: activeUser.id,
               email: activeUser.email ?? 'unknown@example.com',
               displayName: activeUser.user_metadata?.full_name ?? activeUser.email ?? 'User',
               avatarUrl: activeUser.user_metadata?.avatar_url,
+              isGuest: false,
             };
             let stored = await AsyncStorage.getItem(accountStorageKey(appUser.id));
             if (!stored) {
@@ -310,18 +338,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 await AsyncStorage.removeItem(LEGACY_STORAGE_KEY);
               }
             }
-            const loadedData = stored ? JSON.parse(stored) as LocalData : emptyLocalData();
+            const loadedData = parseLocalData(stored);
             if (active) {
-              dataRef.current = { ...loadedData, changes: loadedData.changes ?? [] };
-              setNotes(loadedData.notes ?? []);
-              setEntries(loadedData.entries ?? []);
-              setLastSyncedAt(loadedData.lastSyncedAt);
-              setPendingChangeCount(dataRef.current.changes.length);
+              userRef.current = appUser;
+              applyLocalData(loadedData);
               setUser(appUser);
             }
+            return;
           }
         }
 
+        const guestEnabled = await AsyncStorage.getItem(GUEST_MODE_KEY);
+        if (guestEnabled === 'true' && active) {
+          const storedGuest = await AsyncStorage.getItem(accountStorageKey(GUEST_USER_ID));
+          const loadedData = parseLocalData(storedGuest);
+          userRef.current = GUEST_USER;
+          applyLocalData(loadedData);
+          setUser(GUEST_USER);
+        }
       } catch (error) {
         console.warn('Unable to restore app data', error);
       } finally {
@@ -333,10 +367,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyLocalData]);
 
   useEffect(() => {
-    if (!user || initialSyncDoneRef.current) return;
+    if (!user || user.isGuest || initialSyncDoneRef.current) return;
     initialSyncDoneRef.current = true;
     setInitialSyncing(true);
     void syncData()
@@ -345,7 +379,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [syncData, user]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.isGuest) return;
     const now = new Date();
     const target = new Date(now);
     target.setHours(22, 0, 0, 0);
@@ -593,46 +627,80 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [saveLocalData]);
 
+  const continueAsGuest = useCallback(async () => {
+    await AsyncStorage.setItem(GUEST_MODE_KEY, 'true');
+    let storedGuest = await AsyncStorage.getItem(accountStorageKey(GUEST_USER_ID));
+    if (!storedGuest) {
+      const legacyStored = await AsyncStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacyStored) {
+        const legacyData = JSON.parse(legacyStored) as Pick<LocalData, 'notes' | 'entries'>;
+        const migratedData: LocalData = { ...emptyLocalData(), ...legacyData };
+        storedGuest = JSON.stringify(migratedData);
+        await AsyncStorage.setItem(accountStorageKey(GUEST_USER_ID), storedGuest);
+        await AsyncStorage.removeItem(LEGACY_STORAGE_KEY);
+      }
+    }
+    const loadedData = parseLocalData(storedGuest);
+    userRef.current = GUEST_USER;
+    applyLocalData(loadedData);
+    setUser(GUEST_USER);
+  }, [applyLocalData]);
+
   const signIn = useCallback(async () => {
     await signInWithGoogle();
     const userData = await supabase?.auth.getUser();
     const sessionUser = userData?.data.user;
     if (sessionUser) {
-      const appUser = {
+      const appUser: AppUser = {
         id: sessionUser.id,
         email: sessionUser.email ?? 'unknown@example.com',
         displayName: sessionUser.user_metadata?.full_name ?? sessionUser.email ?? 'User',
         avatarUrl: sessionUser.user_metadata?.avatar_url,
+        isGuest: false,
       };
-      const stored = await AsyncStorage.getItem(accountStorageKey(appUser.id));
-      const loadedData = stored ? JSON.parse(stored) as LocalData : emptyLocalData();
-      dataRef.current = { ...loadedData, changes: loadedData.changes ?? [] };
-      setNotes(loadedData.notes ?? []);
-      setEntries(loadedData.entries ?? []);
-      setPendingChangeCount(dataRef.current.changes.length);
+
+      const storedAccount = await AsyncStorage.getItem(accountStorageKey(appUser.id));
+      const accountData = parseLocalData(storedAccount);
+
+      const wasGuest = userRef.current?.isGuest;
+      const guestRaw = wasGuest ? null : await AsyncStorage.getItem(accountStorageKey(GUEST_USER_ID));
+      const guestData = wasGuest ? dataRef.current : parseLocalData(guestRaw);
+      const mergedData = mergeGuestDataIntoAccount(guestData, accountData, appUser.id);
+
+      await AsyncStorage.setItem(accountStorageKey(appUser.id), JSON.stringify(mergedData));
+      await AsyncStorage.removeItem(accountStorageKey(GUEST_USER_ID));
+      await AsyncStorage.removeItem(GUEST_MODE_KEY);
+
+      initialSyncDoneRef.current = true;
+      userRef.current = appUser;
+      applyLocalData(mergedData);
       setUser(appUser);
+
+      try {
+        await performSync(appUser.id);
+      } catch (error) {
+        console.warn('Post-sign-in sync failed', error);
+      }
     }
-  }, []);
+  }, [applyLocalData, performSync]);
 
   const signOut = useCallback(async () => {
     if (syncInProgressRef.current) {
       throw new Error('Wait for sync to finish before signing out.');
     }
-    const signingOutUserId = user?.id;
-    if (supabase) {
+    const currentUser = userRef.current;
+    if (currentUser && !currentUser.isGuest && supabase) {
       await signOutUser();
     }
-    if (signingOutUserId) {
-      await AsyncStorage.removeItem(accountStorageKey(signingOutUserId));
+    if (currentUser) {
+      await AsyncStorage.removeItem(accountStorageKey(currentUser.id));
     }
+    await AsyncStorage.removeItem(GUEST_MODE_KEY);
+    userRef.current = null;
+    applyLocalData(emptyLocalData());
     setUser(null);
-    dataRef.current = emptyLocalData();
-    setNotes([]);
-    setEntries([]);
-    setLastSyncedAt(undefined);
-    setPendingChangeCount(0);
     initialSyncDoneRef.current = false;
-  }, [user]);
+  }, [applyLocalData]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -657,10 +725,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setEntriesPaidStatus,
       togglePaidStatus,
       signIn,
+      continueAsGuest,
       signOut,
       syncData,
     }),
-    [createEntry, createNote, cloneEntry, cloneNote, deleteEntries, deleteEntry, deleteNote, deleteNotes, entries, initialSyncing, lastSyncedAt, loading, notes, pendingChangeCount, setEntriesPaidStatus, signIn, signOut, syncData, syncing, togglePaidStatus, updateEntry, updateNote, user],
+    [createEntry, createNote, cloneEntry, cloneNote, continueAsGuest, deleteEntries, deleteEntry, deleteNote, deleteNotes, entries, initialSyncing, lastSyncedAt, loading, notes, pendingChangeCount, setEntriesPaidStatus, signIn, signOut, syncData, syncing, togglePaidStatus, updateEntry, updateNote, user],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

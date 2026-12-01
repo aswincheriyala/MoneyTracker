@@ -32,6 +32,7 @@ export default function HomeScreen() {
     deleteNote,
     deleteNotes,
     cloneNote,
+    signIn,
   } = useAppData();
 
   const [query, setQuery] = useState('');
@@ -42,6 +43,8 @@ export default function HomeScreen() {
   const [cloningNoteId, setCloningNoteId] = useState<string | null>(null);
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(() => new Set());
   const [isDeletingSelected, setDeletingSelected] = useState(false);
+  const [isBackupBannerDismissed, setBackupBannerDismissed] = useState(false);
+  const [isLinkingGoogle, setLinkingGoogle] = useState(false);
   const titleInputRef = useRef<TextInput>(null);
 
   const selectionMode = selectedNoteIds.size > 0;
@@ -67,9 +70,23 @@ export default function HomeScreen() {
   );
 
   const avatarInitial = useMemo(() => {
+    if (user?.isGuest) return 'M';
     const trimmed = user?.displayName?.trim();
     return trimmed ? trimmed[0].toUpperCase() : 'M';
-  }, [user?.displayName]);
+  }, [user?.displayName, user?.isGuest]);
+
+  const handleLinkGoogle = useCallback(async () => {
+    if (isLinkingGoogle) return;
+    setLinkingGoogle(true);
+    try {
+      await signIn();
+      Alert.alert('Cloud backup enabled', 'Your local notes are now synced with your Google account.');
+    } catch (error) {
+      Alert.alert('Unable to link Google', error instanceof Error ? error.message : 'Unknown error');
+    } finally {
+      setLinkingGoogle(false);
+    }
+  }, [isLinkingGoogle, signIn]);
 
   const openComposer = useCallback((noteId?: string, title?: string, sourceNoteId?: string) => {
     setEditingNoteId(noteId ?? null);
@@ -251,9 +268,9 @@ export default function HomeScreen() {
             {/* Top Identity Header */}
             <View style={styles.headerRow}>
               <View style={styles.headerContent}>
-                <Text style={styles.eyebrow}>WELCOME BACK</Text>
+                <Text style={styles.eyebrow}>{user?.isGuest ? 'LOCAL MODE' : 'WELCOME BACK'}</Text>
                 <Text style={styles.title} numberOfLines={1}>
-                  {user?.displayName?.trim() || 'Money Tracker'}
+                  {user?.isGuest ? 'Money Tracker' : user?.displayName?.trim() || 'Money Tracker'}
                 </Text>
               </View>
 
@@ -283,6 +300,40 @@ export default function HomeScreen() {
                   <Text style={styles.summarySecondaryLabel}>NOTES</Text>
                   <Text style={styles.summarySecondaryValue}>{notes.length}</Text>
                 </View>
+              </View>
+            )}
+
+            {/* Gentle Cloud Backup Prompt for Guest Users */}
+            {user?.isGuest && notes.length > 0 && !isBackupBannerDismissed && (
+              <View style={styles.backupBanner}>
+                <View style={styles.backupBannerCopy}>
+                  <Text style={styles.backupBannerTitle}>Saved on this device only</Text>
+                  <Text style={styles.backupBannerBody}>Link Google anytime to back up your notes.</Text>
+                </View>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.backupBannerButton,
+                    isLinkingGoogle && styles.buttonDisabled,
+                    pressed && !isLinkingGoogle && styles.pressed,
+                  ]}
+                  onPress={() => void handleLinkGoogle()}
+                  disabled={isLinkingGoogle}
+                  accessibilityRole="button"
+                >
+                  {isLinkingGoogle ? (
+                    <ActivityIndicator size="small" color={theme.surface} />
+                  ) : (
+                    <Text style={styles.backupBannerButtonText}>Back up</Text>
+                  )}
+                </Pressable>
+                <Pressable
+                  onPress={() => setBackupBannerDismissed(true)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss backup reminder"
+                >
+                  <Text style={styles.backupDismissText}>✕</Text>
+                </Pressable>
               </View>
             )}
 
@@ -631,6 +682,53 @@ const makeStyles = (theme: MoneyThemeColors) =>
       fontSize: 20,
       fontWeight: '800',
       marginTop: 2,
+    },
+
+    /* Guest Backup Banner */
+    backupBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: theme.line,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      marginBottom: 14,
+      gap: 10,
+    },
+    backupBannerCopy: {
+      flex: 1,
+      gap: 1,
+    },
+    backupBannerTitle: {
+      color: theme.ink,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    backupBannerBody: {
+      color: theme.muted,
+      fontSize: 11,
+    },
+    backupBannerButton: {
+      backgroundColor: theme.pine,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      minHeight: 32,
+      minWidth: 72,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    backupBannerButtonText: {
+      color: theme.surface,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    backupDismissText: {
+      color: theme.muted,
+      fontSize: 14,
+      fontWeight: '600',
+      paddingHorizontal: 2,
     },
 
     /* Search & Create */

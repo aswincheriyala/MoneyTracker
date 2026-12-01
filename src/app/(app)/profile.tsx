@@ -26,11 +26,13 @@ export default function ProfileScreen() {
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [themePreference, setThemePreference] = useThemePreference();
-  const { user, notes, entries, signOut, syncData, syncing, lastSyncedAt, pendingChangeCount } =
+  const { user, notes, entries, signIn, signOut, syncData, syncing, lastSyncedAt, pendingChangeCount } =
     useAppData();
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isLinking, setIsLinking] = useState(false);
 
-  const isBusy = isSigningOut || syncing;
+  const isGuest = Boolean(user?.isGuest);
+  const isBusy = isSigningOut || isLinking || syncing;
 
   const sumTracked = useMemo(
     () => notes.reduce((acc, note) => acc + getNoteSummary(note, entries).totalPaise, 0),
@@ -38,9 +40,10 @@ export default function ProfileScreen() {
   );
 
   const avatarInitial = useMemo(() => {
+    if (isGuest) return 'M';
     const trimmed = user?.displayName?.trim();
     return trimmed ? trimmed[0].toUpperCase() : 'M';
-  }, [user?.displayName]);
+  }, [isGuest, user?.displayName]);
 
   const formattedLastSync = useMemo(() => {
     if (!lastSyncedAt) return 'Never synced';
@@ -51,6 +54,25 @@ export default function ProfileScreen() {
       minute: '2-digit',
     });
   }, [lastSyncedAt]);
+
+  const handleLinkGoogle = useCallback(async () => {
+    if (isBusy) return;
+    setIsLinking(true);
+    try {
+      await signIn();
+      Alert.alert(
+        'Cloud backup enabled',
+        'Your Google account is linked and your notes are backed up.',
+      );
+    } catch (error) {
+      Alert.alert(
+        'Unable to link Google',
+        error instanceof Error ? error.message : 'Unable to start Google sign-in.',
+      );
+    } finally {
+      setIsLinking(false);
+    }
+  }, [isBusy, signIn]);
 
   const performSignOut = useCallback(async () => {
     setIsSigningOut(true);
@@ -87,6 +109,29 @@ export default function ProfileScreen() {
   const handleSignOut = useCallback(() => {
     if (isBusy) return;
 
+    if (isGuest) {
+      if (notes.length > 0) {
+        const noteLabel = notes.length === 1 ? 'note' : 'notes';
+        Alert.alert(
+          'Exit guest mode?',
+          `You have ${notes.length} local ${noteLabel} on this device. Exiting guest mode will remove them unless you link a Google account first.`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Link Google', onPress: () => void handleLinkGoogle() },
+            {
+              text: 'Clear & exit',
+              style: 'destructive',
+              onPress: () => void performSignOut(),
+            },
+          ],
+        );
+        return;
+      }
+
+      void performSignOut();
+      return;
+    }
+
     if (pendingChangeCount > 0) {
       const changeLabel = pendingChangeCount === 1 ? 'change' : 'changes';
       Alert.alert(
@@ -106,7 +151,15 @@ export default function ProfileScreen() {
     }
 
     void performSignOut();
-  }, [isBusy, pendingChangeCount, handleSyncAndSignOut, performSignOut]);
+  }, [
+    isBusy,
+    isGuest,
+    notes.length,
+    pendingChangeCount,
+    handleLinkGoogle,
+    handleSyncAndSignOut,
+    performSignOut,
+  ]);
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
@@ -120,10 +173,10 @@ export default function ProfileScreen() {
           </View>
           <View style={styles.profileMeta}>
             <Text style={styles.name} numberOfLines={1}>
-              {user?.displayName?.trim() || 'Money Tracker User'}
+              {isGuest ? 'Local Notebook' : user?.displayName?.trim() || 'Money Tracker User'}
             </Text>
             <Text style={styles.email} numberOfLines={1}>
-              {user?.email || 'Local offline account'}
+              {isGuest ? 'Saved on this device only' : user?.email || 'Google account'}
             </Text>
           </View>
         </View>
@@ -181,65 +234,104 @@ export default function ProfileScreen() {
         {/* Cloud & Sync Group */}
         <View style={styles.sectionBlock}>
           <Text style={styles.groupHeading}>BACKUP & SYNC</Text>
-          <View style={styles.surfaceCard}>
-            <View style={styles.syncHeaderRow}>
-              <View style={styles.statusDotWrapper}>
-                <View
-                  style={[
-                    styles.statusDot,
-                    pendingChangeCount > 0 ? styles.statusDotPending : styles.statusDotSynced,
-                  ]}
-                />
-                <Text style={styles.cardTitle}>Cloud backup</Text>
+          {isGuest ? (
+            <View style={styles.surfaceCard}>
+              <View style={styles.syncHeaderRow}>
+                <View style={styles.statusDotWrapper}>
+                  <View style={[styles.statusDot, styles.statusDotPending]} />
+                  <Text style={styles.cardTitle}>Cloud backup</Text>
+                </View>
+
+                <View style={[styles.statusBadge, styles.statusBadgePending]}>
+                  <Text style={[styles.statusBadgeText, styles.statusBadgeTextPending]}>
+                    Local only
+                  </Text>
+                </View>
               </View>
 
-              <View
-                style={[
-                  styles.statusBadge,
-                  pendingChangeCount > 0 && styles.statusBadgePending,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.statusBadgeText,
-                    pendingChangeCount > 0 && styles.statusBadgeTextPending,
-                  ]}
-                >
-                  {pendingChangeCount > 0 ? `${pendingChangeCount} unsynced` : 'Up to date'}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.divider} />
-
-            <View style={styles.syncFooterRow}>
-              <View style={styles.flexShrink}>
-                <Text style={styles.metaLabel}>Last synced · {formattedLastSync}</Text>
-                <Text style={styles.metaHint}>Auto-syncs nightly after 10:00 PM</Text>
-              </View>
+              <Text style={styles.guestSyncCopy}>
+                Link a Google account anytime to back up your notes and sync across devices. Your existing local notes will be kept.
+              </Text>
 
               <Pressable
                 style={({ pressed }) => [
-                  styles.syncPillButton,
+                  styles.linkGoogleButton,
                   isBusy && styles.buttonDisabled,
                   pressed && !isBusy && styles.pressedScale,
                 ]}
-                onPress={() => void handleSync()}
+                onPress={() => void handleLinkGoogle()}
                 disabled={isBusy}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: isBusy, busy: syncing }}
+                accessibilityState={{ disabled: isBusy, busy: isLinking }}
               >
-                {syncing ? (
+                {isLinking ? (
                   <ActivityIndicator size="small" color={theme.surface} />
                 ) : (
-                  <Text style={styles.syncPillText}>Sync now</Text>
+                  <Text style={styles.linkGoogleButtonText}>Link Google account</Text>
                 )}
               </Pressable>
             </View>
-          </View>
+          ) : (
+            <View style={styles.surfaceCard}>
+              <View style={styles.syncHeaderRow}>
+                <View style={styles.statusDotWrapper}>
+                  <View
+                    style={[
+                      styles.statusDot,
+                      pendingChangeCount > 0 ? styles.statusDotPending : styles.statusDotSynced,
+                    ]}
+                  />
+                  <Text style={styles.cardTitle}>Cloud backup</Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.statusBadge,
+                    pendingChangeCount > 0 && styles.statusBadgePending,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusBadgeText,
+                      pendingChangeCount > 0 && styles.statusBadgeTextPending,
+                    ]}
+                  >
+                    {pendingChangeCount > 0 ? `${pendingChangeCount} unsynced` : 'Up to date'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.divider} />
+
+              <View style={styles.syncFooterRow}>
+                <View style={styles.flexShrink}>
+                  <Text style={styles.metaLabel}>Last synced · {formattedLastSync}</Text>
+                  <Text style={styles.metaHint}>Auto-syncs nightly after 10:00 PM</Text>
+                </View>
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.syncPillButton,
+                    isBusy && styles.buttonDisabled,
+                    pressed && !isBusy && styles.pressedScale,
+                  ]}
+                  onPress={() => void handleSync()}
+                  disabled={isBusy}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: isBusy, busy: syncing }}
+                >
+                  {syncing ? (
+                    <ActivityIndicator size="small" color={theme.surface} />
+                  ) : (
+                    <Text style={styles.syncPillText}>Sync now</Text>
+                  )}
+                </Pressable>
+              </View>
+            </View>
+          )}
         </View>
 
-        {/* Sign Out */}
+        {/* Sign Out / Exit Guest Mode */}
         <View style={styles.footerSection}>
           <Pressable
             style={({ pressed }) => [
@@ -255,7 +347,9 @@ export default function ProfileScreen() {
             {isSigningOut ? (
               <ActivityIndicator size="small" color={theme.danger} />
             ) : (
-              <Text style={styles.signOutText}>Sign out</Text>
+              <Text style={styles.signOutText}>
+                {isGuest ? 'Exit guest mode' : 'Sign out'}
+              </Text>
             )}
           </Pressable>
         </View>
@@ -517,6 +611,23 @@ const makeStyles = (theme: MoneyThemeColors) =>
       color: theme.surface,
       fontWeight: '700',
       fontSize: 13,
+    },
+    guestSyncCopy: {
+      color: theme.muted,
+      fontSize: 13,
+      lineHeight: 19,
+    },
+    linkGoogleButton: {
+      backgroundColor: theme.pine,
+      borderRadius: 12,
+      minHeight: 46,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    linkGoogleButtonText: {
+      color: theme.surface,
+      fontWeight: '700',
+      fontSize: 14,
     },
 
     /* Sign Out */

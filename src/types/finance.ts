@@ -6,6 +6,7 @@ export interface AppUser {
   email: string;
   displayName: string;
   avatarUrl?: string;
+  isGuest?: boolean;
 }
 
 export interface MoneyNote {
