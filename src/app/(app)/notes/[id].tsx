@@ -1,31 +1,25 @@
-import { AnimatedModal } from '@/components/animated-modal';
 import { EntryItem } from '@/components/entry-item';
 import { UpiAppPicker } from '@/components/upi-app-picker';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
-import { formatCurrency, getNoteSummary, getSavedUpiIds, sortEntries, toPaise } from '@/lib/finance';
+import { formatCurrency, getNoteSummary, sortEntries } from '@/lib/finance';
 import { detectInstalledUpiApps, openUpiPayment, openUpiPaymentWithApp, UpiApp } from '@/lib/upi';
 import { MoneyEntry } from '@/types/finance';
-import { Feather } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type StatusFilter = 'ALL' | 'PENDING' | 'PAID';
-
-const QUICK_PRESETS = [500, 1000, 5000];
 
 export default function NoteDetailScreen() {
   const theme = useMoneyTheme();
@@ -34,8 +28,6 @@ export default function NoteDetailScreen() {
   const {
     notes,
     entries,
-    createEntry,
-    updateEntry,
     deleteEntry,
     deleteEntries,
     setEntriesPaidStatus,
@@ -44,14 +36,6 @@ export default function NoteDetailScreen() {
 
   const note = useMemo(() => notes.find((item) => item.id === id), [notes, id]);
 
-  const [title, setTitle] = useState('');
-  const [amount, setAmount] = useState('');
-  const [recipientUpiId, setRecipientUpiId] = useState('');
-  const [isUpiDropdownOpen, setUpiDropdownOpen] = useState(false);
-  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
-  const [formMode, setFormMode] = useState<'create' | 'edit' | 'clone'>('create');
-  const [isFormOpen, setFormOpen] = useState(false);
-  const [isSubmitting, setSubmitting] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
 
   const [selectedEntryIds, setSelectedEntryIds] = useState<Set<string>>(() => new Set());
@@ -61,17 +45,7 @@ export default function NoteDetailScreen() {
   const [upiApps, setUpiApps] = useState<UpiApp[]>([]);
   const [detectingApps, setDetectingApps] = useState(false);
 
-  const entryTitleInputRef = useRef<TextInput>(null);
-  const amountInputRef = useRef<TextInput>(null);
-  const upiInputRef = useRef<TextInput>(null);
-
   const selectionMode = selectedEntryIds.size > 0;
-
-  useEffect(() => {
-    if (!isFormOpen) return;
-    const focusTimer = setTimeout(() => entryTitleInputRef.current?.focus(), 120);
-    return () => clearTimeout(focusTimer);
-  }, [isFormOpen]);
 
   const allNoteEntries = useMemo(
     () => sortEntries(entries.filter((entry) => entry.noteId === id), 'created'),
@@ -91,85 +65,23 @@ export default function NoteDetailScreen() {
     return Math.min(100, Math.round(((summary?.paidPaise ?? 0) / total) * 100));
   }, [summary]);
 
-  const savedUpiIds = useMemo(() => getSavedUpiIds(entries), [entries]);
-
-  const filteredUpiIds = useMemo(() => {
-    const query = recipientUpiId.trim().toLowerCase();
-    if (!query) return savedUpiIds;
-    const exactMatch = savedUpiIds.some((upi) => upi.toLowerCase() === query);
-    if (exactMatch) return savedUpiIds;
-    return savedUpiIds.filter((upi) => upi.toLowerCase().includes(query));
-  }, [savedUpiIds, recipientUpiId]);
-
-  const resetForm = useCallback(() => {
-    setTitle('');
-    setAmount('');
-    setRecipientUpiId('');
-    setUpiDropdownOpen(false);
-    setEditingEntryId(null);
-    setFormMode('create');
-  }, []);
-
   const openCreateForm = useCallback(() => {
-    resetForm();
-    setFormOpen(true);
-  }, [resetForm]);
+    if (!note) return;
+    router.push({
+      pathname: '/(app)/entry-form',
+      params: { noteId: note.id, mode: 'create' },
+    });
+  }, [note]);
 
-  const closeForm = useCallback(() => {
-    if (isSubmitting) return;
-    resetForm();
-    setFormOpen(false);
-  }, [isSubmitting, resetForm]);
-
-  const handleSubmit = useCallback(async () => {
-    if (!note || isSubmitting) return;
-    const parsedAmount = toPaise(amount);
-
-    if (!title.trim()) {
-      Alert.alert('Title required', 'Enter an item title before saving.');
-      return;
-    }
-    if (parsedAmount <= 0) {
-      Alert.alert('Invalid amount', 'Amount must be greater than zero.');
-      return;
-    }
-
-    const entryFields = {
-      noteId: note.id,
-      title: title.trim(),
-      amountPaise: parsedAmount,
-      recipientUpiId: recipientUpiId.trim() || undefined,
-    };
-
-    setSubmitting(true);
-    try {
-      if (editingEntryId) {
-        await updateEntry(editingEntryId, entryFields);
-      } else {
-        await createEntry({
-          ...entryFields,
-          status: 'PENDING',
-          paymentReference: undefined,
-          paidAt: undefined,
-        });
-      }
-      resetForm();
-      setFormOpen(false);
-    } catch (error) {
-      Alert.alert('Save failed', error instanceof Error ? error.message : 'Unknown error');
-    } finally {
-      setSubmitting(false);
-    }
-  }, [note, isSubmitting, amount, title, recipientUpiId, editingEntryId, updateEntry, createEntry, resetForm]);
-
-  const handleEditEntry = useCallback((entry: MoneyEntry) => {
-    setFormMode('edit');
-    setEditingEntryId(entry.id);
-    setTitle(entry.title);
-    setAmount((entry.amountPaise / 100).toFixed(2));
-    setRecipientUpiId(entry.recipientUpiId ?? '');
-    setFormOpen(true);
-  }, []);
+  const handleEditEntry = useCallback(
+    (entry: MoneyEntry) => {
+      router.push({
+        pathname: '/(app)/entry-form',
+        params: { noteId: entry.noteId, mode: 'edit', entryId: entry.id },
+      });
+    },
+    [],
+  );
 
   const handleDeleteEntry = useCallback(
     (entryId: string) => {
@@ -192,12 +104,10 @@ export default function NoteDetailScreen() {
   );
 
   const handleCloneEntry = useCallback((entry: MoneyEntry) => {
-    setFormMode('clone');
-    setEditingEntryId(null);
-    setTitle(entry.title);
-    setAmount((entry.amountPaise / 100).toFixed(2));
-    setRecipientUpiId(entry.recipientUpiId ?? '');
-    setFormOpen(true);
+    router.push({
+      pathname: '/(app)/entry-form',
+      params: { noteId: entry.noteId, mode: 'clone', entryId: entry.id },
+    });
   }, []);
 
   const handlePay = useCallback(async (entry: MoneyEntry) => {
@@ -583,193 +493,6 @@ export default function NoteDetailScreen() {
         <Text style={styles.floatingButtonText}>+</Text>
       </Pressable>
 
-      <AnimatedModal visible={isFormOpen} onClose={closeForm}>
-        <EntryFormHeader mode={formMode} onClose={closeForm} />
-        <ScrollView
-          style={styles.modalScroll}
-          contentContainerStyle={styles.modalContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>ITEM NAME</Text>
-            <TextInput
-              ref={entryTitleInputRef}
-              value={title}
-              onChangeText={setTitle}
-              onFocus={() => setUpiDropdownOpen(false)}
-              placeholder="e.g. Electricity Bill, Dinner split…"
-              placeholderTextColor={theme.quiet}
-              style={styles.input}
-              returnKeyType="next"
-              onSubmitEditing={() => amountInputRef.current?.focus()}
-              editable={!isSubmitting}
-            />
-          </View>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>AMOUNT (₹)</Text>
-            <TextInput
-              ref={amountInputRef}
-              value={amount}
-              onChangeText={setAmount}
-              onFocus={() => setUpiDropdownOpen(false)}
-              placeholder="0.00"
-              keyboardType="decimal-pad"
-              placeholderTextColor={theme.quiet}
-              style={[styles.input, styles.amountInput]}
-              returnKeyType="next"
-              onSubmitEditing={() => upiInputRef.current?.focus()}
-              editable={!isSubmitting}
-            />
-            <View style={styles.quickAmountRow}>
-              {QUICK_PRESETS.map((preset) => (
-                <Pressable
-                  key={preset}
-                  style={({ pressed }) => [styles.quickAmountButton, pressed && styles.pressed]}
-                  onPress={() => {
-                    const nextPaise = toPaise(amount) + preset * 100;
-                    setAmount((nextPaise / 100).toString());
-                  }}
-                  disabled={isSubmitting}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Add ${preset} rupees to amount`}
-                >
-                  <Text style={styles.quickAmountText}>+₹{preset.toLocaleString('en-IN')}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>RECIPIENT UPI ID (OPTIONAL)</Text>
-            <View style={styles.upiInputRow}>
-              <TextInput
-                ref={upiInputRef}
-                value={recipientUpiId}
-                onChangeText={(text) => {
-                  setRecipientUpiId(text);
-                  if (savedUpiIds.length > 0) setUpiDropdownOpen(true);
-                }}
-                onFocus={() => {
-                  if (savedUpiIds.length > 0) setUpiDropdownOpen(true);
-                }}
-                placeholder="name@upi"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                placeholderTextColor={theme.quiet}
-                style={styles.upiInput}
-                returnKeyType="done"
-                onSubmitEditing={() => {
-                  setUpiDropdownOpen(false);
-                  void handleSubmit();
-                }}
-                editable={!isSubmitting}
-              />
-              {recipientUpiId.length > 0 && !isSubmitting && (
-                <Pressable
-                  style={styles.upiIconButton}
-                  onPress={() => {
-                    setRecipientUpiId('');
-                    if (savedUpiIds.length > 0) setUpiDropdownOpen(true);
-                  }}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear UPI ID"
-                >
-                  <Feather name="x" size={16} color={theme.muted} />
-                </Pressable>
-              )}
-              {savedUpiIds.length > 0 && (
-                <Pressable
-                  style={styles.upiIconButton}
-                  onPress={() => setUpiDropdownOpen((open) => !open)}
-                  disabled={isSubmitting}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel={isUpiDropdownOpen ? 'Hide saved UPI IDs' : 'Show saved UPI IDs'}
-                >
-                  <Feather
-                    name={isUpiDropdownOpen ? 'chevron-up' : 'chevron-down'}
-                    size={18}
-                    color={theme.muted}
-                  />
-                </Pressable>
-              )}
-            </View>
-
-            {isUpiDropdownOpen && filteredUpiIds.length > 0 && (
-              <View style={styles.upiDropdown}>
-                <ScrollView
-                  style={styles.upiDropdownScroll}
-                  keyboardShouldPersistTaps="handled"
-                  nestedScrollEnabled
-                >
-                  {filteredUpiIds.map((upi, index) => {
-                    const isSelected = upi.toLowerCase() === recipientUpiId.trim().toLowerCase();
-                    return (
-                      <Pressable
-                        key={upi}
-                        style={({ pressed }) => [
-                          styles.upiOption,
-                          index > 0 && styles.upiOptionBorder,
-                          isSelected && styles.upiOptionSelected,
-                          pressed && styles.pressed,
-                        ]}
-                        onPress={() => {
-                          setRecipientUpiId(upi);
-                          setUpiDropdownOpen(false);
-                          upiInputRef.current?.blur();
-                        }}
-                        disabled={isSubmitting}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: isSelected }}
-                      >
-                        <Text
-                          style={[styles.upiOptionText, isSelected && styles.upiOptionTextSelected]}
-                          numberOfLines={1}
-                        >
-                          {upi}
-                        </Text>
-                        {isSelected && <Feather name="check" size={15} color={theme.pine} />}
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
-          </View>
-
-          <View style={styles.formActions}>
-            <Pressable
-              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-              onPress={closeForm}
-              disabled={isSubmitting}
-            >
-              <Text style={styles.secondaryText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.primaryButton,
-                isSubmitting && styles.buttonDisabled,
-                pressed && !isSubmitting && styles.pressed,
-              ]}
-              onPress={() => void handleSubmit()}
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator size="small" color={theme.surface} />
-              ) : (
-                <Text style={styles.primaryText}>
-                  {formMode === 'edit' ? 'Save changes' : formMode === 'clone' ? 'Create copy' : 'Add item'}
-                </Text>
-              )}
-            </Pressable>
-          </View>
-        </ScrollView>
-      </AnimatedModal>
-
       <UpiAppPicker
         visible={payingEntry !== null}
         apps={upiApps}
@@ -781,27 +504,6 @@ export default function NoteDetailScreen() {
         onClose={() => setPayingEntry(null)}
       />
     </SafeAreaView>
-  );
-}
-
-function EntryFormHeader({ mode, onClose }: { mode: 'create' | 'edit' | 'clone'; onClose: () => void }) {
-  const theme = useMoneyTheme();
-  const styles = useMemo(() => makeStyles(theme), [theme]);
-  return (
-    <View style={styles.modalHeader}>
-      <Text style={styles.formTitle}>
-        {mode === 'edit' ? 'Edit item' : mode === 'clone' ? 'Duplicate item' : 'New item'}
-      </Text>
-      <Pressable
-        style={styles.modalClosePill}
-        onPress={onClose}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Close form"
-      >
-        <Text style={styles.modalClose}>✕</Text>
-      </Pressable>
-    </View>
   );
 }
 
@@ -1054,145 +756,6 @@ const makeStyles = (theme: MoneyThemeColors) =>
       marginTop: -2,
     },
 
-    /* Modal Form */
-    modalScroll: {
-      flexGrow: 0,
-    },
-    modalHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: 8,
-    },
-    modalClosePill: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
-      backgroundColor: theme.surfaceSoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    modalClose: {
-      color: theme.muted,
-      fontSize: 13,
-      fontWeight: '700',
-    },
-    modalContent: {
-      gap: 14,
-      paddingBottom: 4,
-    },
-    formTitle: {
-      fontSize: 20,
-      fontWeight: '800',
-      color: theme.ink,
-      letterSpacing: -0.4,
-    },
-    fieldGroup: {
-      gap: 6,
-    },
-    fieldLabel: {
-      color: theme.muted,
-      fontSize: 10,
-      fontWeight: '700',
-      letterSpacing: 0.8,
-      marginLeft: 2,
-    },
-    input: {
-      backgroundColor: theme.canvas,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: theme.line,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      fontSize: 15,
-      color: theme.ink,
-    },
-    upiInputRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: theme.canvas,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: theme.line,
-      paddingLeft: 14,
-      paddingRight: 8,
-    },
-    upiInput: {
-      flex: 1,
-      paddingVertical: 12,
-      fontSize: 15,
-      color: theme.ink,
-    },
-    upiIconButton: {
-      padding: 6,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    upiDropdown: {
-      backgroundColor: theme.canvas,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: theme.line,
-      overflow: 'hidden',
-    },
-    upiDropdownScroll: {
-      maxHeight: 168,
-    },
-    upiOption: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      gap: 8,
-    },
-    upiOptionBorder: {
-      borderTopWidth: 1,
-      borderTopColor: theme.line,
-    },
-    upiOptionSelected: {
-      backgroundColor: theme.surfaceSoft,
-    },
-    upiOptionText: {
-      flex: 1,
-      fontSize: 14,
-      color: theme.ink,
-      fontWeight: '500',
-    },
-    upiOptionTextSelected: {
-      color: theme.pine,
-      fontWeight: '700',
-    },
-    amountInput: {
-      fontSize: 18,
-      fontWeight: '700',
-    },
-    quickAmountRow: {
-      flexDirection: 'row',
-      gap: 8,
-      marginTop: 2,
-    },
-    quickAmountButton: {
-      flex: 1,
-      minHeight: 36,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: theme.line,
-      borderRadius: 10,
-      backgroundColor: theme.surfaceSoft,
-    },
-    quickAmountText: {
-      color: theme.ink,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    formActions: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      gap: 10,
-      marginTop: 6,
-    },
     primaryButton: {
       backgroundColor: theme.pine,
       paddingHorizontal: 20,
@@ -1205,19 +768,6 @@ const makeStyles = (theme: MoneyThemeColors) =>
     primaryText: {
       color: theme.surface,
       fontWeight: '700',
-      fontSize: 14,
-    },
-    secondaryButton: {
-      backgroundColor: theme.surfaceSoft,
-      paddingHorizontal: 16,
-      minHeight: 44,
-      borderRadius: 12,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    secondaryText: {
-      color: theme.ink,
-      fontWeight: '600',
       fontSize: 14,
     },
     pressed: {

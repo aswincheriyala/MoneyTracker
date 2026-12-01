@@ -35,6 +35,13 @@ export default function AppLayout() {
         }}
       />
       <Stack.Screen
+        name="entry-form"
+        options={{
+          headerShown: false,
+          presentation: 'modal',
+        }}
+      />
+      <Stack.Screen
         name="profile"
         options={{
           headerShown: true,
