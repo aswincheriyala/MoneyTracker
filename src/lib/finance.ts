@@ -133,3 +133,22 @@ export function safeDateLabel(date?: string): string {
   if (Number.isNaN(parsed.getTime())) return 'No due date';
   return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
+
+export function getSavedUpiIds(entries: MoneyEntry[]): string[] {
+  const sorted = [...entries].sort(
+    (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0),
+  );
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const entry of sorted) {
+    const trimmed = entry.recipientUpiId?.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+
+  return result;
+}

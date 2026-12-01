@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MoneyEntry, MoneyNote } from '@/types/finance';
-import { calculateDashboard, formatCurrency, getNoteSummary, toPaise } from './finance';
+import { calculateDashboard, formatCurrency, getNoteSummary, getSavedUpiIds, toPaise } from './finance';
 
 const note: MoneyNote = {
   id: 'note-1',
@@ -68,5 +68,17 @@ describe('finance helpers', () => {
     expect(summary.totalPaise).toBe(0);
     expect(summary.paidPercent).toBe(0);
     expect(summary.entryCount).toBe(0);
+  });
+
+  it('returns unique saved UPI IDs ordered by most recently updated', () => {
+    const upiEntries: MoneyEntry[] = [
+      { ...entries[0], id: 'e-1', recipientUpiId: 'alice@okicici', updatedAt: '2025-01-01T00:00:00.000Z' },
+      { ...entries[0], id: 'e-2', recipientUpiId: '  bob@ybl ', updatedAt: '2025-01-03T00:00:00.000Z' },
+      { ...entries[0], id: 'e-3', recipientUpiId: 'ALICE@okicici', updatedAt: '2025-01-04T00:00:00.000Z' },
+      { ...entries[0], id: 'e-4', recipientUpiId: '   ', updatedAt: '2025-01-05T00:00:00.000Z' },
+      { ...entries[0], id: 'e-5', recipientUpiId: undefined, updatedAt: '2025-01-06T00:00:00.000Z' },
+    ];
+
+    expect(getSavedUpiIds(upiEntries)).toEqual(['ALICE@okicici', 'bob@ybl']);
   });
 });

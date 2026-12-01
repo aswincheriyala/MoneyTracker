@@ -3,9 +3,10 @@ import { EntryItem } from '@/components/entry-item';
 import { UpiAppPicker } from '@/components/upi-app-picker';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
-import { formatCurrency, getNoteSummary, sortEntries, toPaise } from '@/lib/finance';
+import { formatCurrency, getNoteSummary, getSavedUpiIds, sortEntries, toPaise } from '@/lib/finance';
 import { detectInstalledUpiApps, openUpiPayment, openUpiPaymentWithApp, UpiApp } from '@/lib/upi';
 import { MoneyEntry } from '@/types/finance';
+import { Feather } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -46,6 +47,7 @@ export default function NoteDetailScreen() {
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [recipientUpiId, setRecipientUpiId] = useState('');
+  const [isUpiDropdownOpen, setUpiDropdownOpen] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [formMode, setFormMode] = useState<'create' | 'edit' | 'clone'>('create');
   const [isFormOpen, setFormOpen] = useState(false);
@@ -89,10 +91,21 @@ export default function NoteDetailScreen() {
     return Math.min(100, Math.round(((summary?.paidPaise ?? 0) / total) * 100));
   }, [summary]);
 
+  const savedUpiIds = useMemo(() => getSavedUpiIds(entries), [entries]);
+
+  const filteredUpiIds = useMemo(() => {
+    const query = recipientUpiId.trim().toLowerCase();
+    if (!query) return savedUpiIds;
+    const exactMatch = savedUpiIds.some((upi) => upi.toLowerCase() === query);
+    if (exactMatch) return savedUpiIds;
+    return savedUpiIds.filter((upi) => upi.toLowerCase().includes(query));
+  }, [savedUpiIds, recipientUpiId]);
+
   const resetForm = useCallback(() => {
     setTitle('');
     setAmount('');
     setRecipientUpiId('');
+    setUpiDropdownOpen(false);
     setEditingEntryId(null);
     setFormMode('create');
   }, []);
@@ -584,6 +597,7 @@ export default function NoteDetailScreen() {
               ref={entryTitleInputRef}
               value={title}
               onChangeText={setTitle}
+              onFocus={() => setUpiDropdownOpen(false)}
               placeholder="e.g. Electricity Bill, Dinner split…"
               placeholderTextColor={theme.quiet}
               style={styles.input}
@@ -599,6 +613,7 @@ export default function NoteDetailScreen() {
               ref={amountInputRef}
               value={amount}
               onChangeText={setAmount}
+              onFocus={() => setUpiDropdownOpen(false)}
               placeholder="0.00"
               keyboardType="decimal-pad"
               placeholderTextColor={theme.quiet}
@@ -628,20 +643,102 @@ export default function NoteDetailScreen() {
 
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>RECIPIENT UPI ID (OPTIONAL)</Text>
-            <TextInput
-              ref={upiInputRef}
-              value={recipientUpiId}
-              onChangeText={setRecipientUpiId}
-              placeholder="name@upi"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              placeholderTextColor={theme.quiet}
-              style={styles.input}
-              returnKeyType="done"
-              onSubmitEditing={() => void handleSubmit()}
-              editable={!isSubmitting}
-            />
+            <View style={styles.upiInputRow}>
+              <TextInput
+                ref={upiInputRef}
+                value={recipientUpiId}
+                onChangeText={(text) => {
+                  setRecipientUpiId(text);
+                  if (savedUpiIds.length > 0) setUpiDropdownOpen(true);
+                }}
+                onFocus={() => {
+                  if (savedUpiIds.length > 0) setUpiDropdownOpen(true);
+                }}
+                placeholder="name@upi"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                placeholderTextColor={theme.quiet}
+                style={styles.upiInput}
+                returnKeyType="done"
+                onSubmitEditing={() => {
+                  setUpiDropdownOpen(false);
+                  void handleSubmit();
+                }}
+                editable={!isSubmitting}
+              />
+              {recipientUpiId.length > 0 && !isSubmitting && (
+                <Pressable
+                  style={styles.upiIconButton}
+                  onPress={() => {
+                    setRecipientUpiId('');
+                    if (savedUpiIds.length > 0) setUpiDropdownOpen(true);
+                  }}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear UPI ID"
+                >
+                  <Feather name="x" size={16} color={theme.muted} />
+                </Pressable>
+              )}
+              {savedUpiIds.length > 0 && (
+                <Pressable
+                  style={styles.upiIconButton}
+                  onPress={() => setUpiDropdownOpen((open) => !open)}
+                  disabled={isSubmitting}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={isUpiDropdownOpen ? 'Hide saved UPI IDs' : 'Show saved UPI IDs'}
+                >
+                  <Feather
+                    name={isUpiDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                    color={theme.muted}
+                  />
+                </Pressable>
+              )}
+            </View>
+
+            {isUpiDropdownOpen && filteredUpiIds.length > 0 && (
+              <View style={styles.upiDropdown}>
+                <ScrollView
+                  style={styles.upiDropdownScroll}
+                  keyboardShouldPersistTaps="handled"
+                  nestedScrollEnabled
+                >
+                  {filteredUpiIds.map((upi, index) => {
+                    const isSelected = upi.toLowerCase() === recipientUpiId.trim().toLowerCase();
+                    return (
+                      <Pressable
+                        key={upi}
+                        style={({ pressed }) => [
+                          styles.upiOption,
+                          index > 0 && styles.upiOptionBorder,
+                          isSelected && styles.upiOptionSelected,
+                          pressed && styles.pressed,
+                        ]}
+                        onPress={() => {
+                          setRecipientUpiId(upi);
+                          setUpiDropdownOpen(false);
+                          upiInputRef.current?.blur();
+                        }}
+                        disabled={isSubmitting}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                      >
+                        <Text
+                          style={[styles.upiOptionText, isSelected && styles.upiOptionTextSelected]}
+                          numberOfLines={1}
+                        >
+                          {upi}
+                        </Text>
+                        {isSelected && <Feather name="check" size={15} color={theme.pine} />}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
           </View>
 
           <View style={styles.formActions}>
@@ -1009,6 +1106,62 @@ const makeStyles = (theme: MoneyThemeColors) =>
       paddingVertical: 12,
       fontSize: 15,
       color: theme.ink,
+    },
+    upiInputRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.canvas,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.line,
+      paddingLeft: 14,
+      paddingRight: 8,
+    },
+    upiInput: {
+      flex: 1,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: theme.ink,
+    },
+    upiIconButton: {
+      padding: 6,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    upiDropdown: {
+      backgroundColor: theme.canvas,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.line,
+      overflow: 'hidden',
+    },
+    upiDropdownScroll: {
+      maxHeight: 168,
+    },
+    upiOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      gap: 8,
+    },
+    upiOptionBorder: {
+      borderTopWidth: 1,
+      borderTopColor: theme.line,
+    },
+    upiOptionSelected: {
+      backgroundColor: theme.surfaceSoft,
+    },
+    upiOptionText: {
+      flex: 1,
+      fontSize: 14,
+      color: theme.ink,
+      fontWeight: '500',
+    },
+    upiOptionTextSelected: {
+      color: theme.pine,
+      fontWeight: '700',
     },
     amountInput: {
       fontSize: 18,
