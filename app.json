@@ -11,7 +11,7 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.aswin.moneytracker",
       "infoPlist": {
-        "LSApplicationQueriesSchemes": ["upi", "gpay", "phonepe", "paytm", "bhim", "amazonpay"]
+        "LSApplicationQueriesSchemes": ["upi", "gpay", "phonepe", "paytm", "paytmmp", "bhim"]
       }
     },
     "android": {

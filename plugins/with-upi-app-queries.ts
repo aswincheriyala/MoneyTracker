@@ -6,8 +6,9 @@ const UPI_PACKAGES = [
   'com.phonepe.app', // PhonePe
   'net.one97.paytm', // Paytm
   'in.org.npci.upiapp', // BHIM
-  'in.amazon.mShop.android.shopping', // Amazon Pay
 ];
+
+const UPI_SCHEMES = ['upi', 'tez', 'phonepe', 'paytmmp', 'bhim'];
 
 /**
  * Adds <queries> entries so the app can detect and launch known UPI apps
@@ -29,15 +30,18 @@ const withUpiAppQueries: ConfigPlugin = (config) => {
     }
 
     queries.intent = queries.intent ?? [];
-    const hasUpiViewIntent = queries.intent.some((intent) =>
-      intent['action']?.some((action) => action.$?.['android:name'] === 'android.intent.action.VIEW')
-      && intent['data']?.some((data) => data.$?.['android:scheme'] === 'upi'),
-    );
-    if (!hasUpiViewIntent) {
-      queries.intent.push({
-        action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
-        data: [{ $: { 'android:scheme': 'upi' } }],
-      });
+    for (const scheme of UPI_SCHEMES) {
+      const hasSchemeIntent = queries.intent.some(
+        (intent) =>
+          intent['action']?.some((action) => action.$?.['android:name'] === 'android.intent.action.VIEW') &&
+          intent['data']?.some((data) => data.$?.['android:scheme'] === scheme),
+      );
+      if (!hasSchemeIntent) {
+        queries.intent.push({
+          action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+          data: [{ $: { 'android:scheme': scheme } }],
+        });
+      }
     }
 
     return mod;
