@@ -3,121 +3,194 @@ import { NoteCard } from '@/components/note-card';
 import { SyncLoader } from '@/components/sync-loader';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
+import { formatCurrency, getNoteSummary } from '@/lib/finance';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const { notes, entries, user, initialSyncing, createNote, updateNote, deleteNote, deleteNotes, cloneNote } = useAppData();
+  const {
+    notes,
+    entries,
+    user,
+    initialSyncing,
+    createNote,
+    updateNote,
+    deleteNote,
+    deleteNotes,
+    cloneNote,
+  } = useAppData();
+
   const [query, setQuery] = useState('');
   const [draftTitle, setDraftTitle] = useState('');
   const [isComposerOpen, setComposerOpen] = useState(false);
+  const [isSubmittingNote, setSubmittingNote] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [cloningNoteId, setCloningNoteId] = useState<string | null>(null);
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(() => new Set());
   const [isDeletingSelected, setDeletingSelected] = useState(false);
   const titleInputRef = useRef<TextInput>(null);
+
   const selectionMode = selectedNoteIds.size > 0;
+  const trimmedQuery = query.trim();
+  const hasSearchQuery = trimmedQuery.length > 0;
 
+  // Sort without mutating state, and filter efficiently
   const filteredNotes = useMemo(() => {
-    const lower = query.trim().toLowerCase();
-    const base = notes.filter((note) => (lower ? note.title.toLowerCase().includes(lower) : true));
-    return base.sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt));
-  }, [notes, query]);
-  const hasSearchQuery = query.trim().length > 0;
+    const lower = trimmedQuery.toLowerCase();
+    const matching = lower
+      ? notes.filter((note) => note.title.toLowerCase().includes(lower))
+      : [...notes];
 
-  const openComposer = (noteId?: string, title?: string, sourceNoteId?: string) => {
+    return matching.sort(
+      (first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt),
+    );
+  }, [notes, trimmedQuery]);
+
+  // Overall tracked total for quick glance
+  const totalTracked = useMemo(
+    () => notes.reduce((acc, note) => acc + getNoteSummary(note, entries).totalPaise, 0),
+    [notes, entries],
+  );
+
+  const avatarInitial = useMemo(() => {
+    const trimmed = user?.displayName?.trim();
+    return trimmed ? trimmed[0].toUpperCase() : 'M';
+  }, [user?.displayName]);
+
+  const openComposer = useCallback((noteId?: string, title?: string, sourceNoteId?: string) => {
     setEditingNoteId(noteId ?? null);
     setCloningNoteId(sourceNoteId ?? null);
     setDraftTitle(title ?? '');
     setComposerOpen(true);
-  };
+  }, []);
 
-  const handleCreateNote = () => openComposer();
+  const handleCreateNote = useCallback(() => openComposer(), [openComposer]);
 
-  const handleEditNote = (noteId: string, title: string) => openComposer(noteId, title);
+  const handleEditNote = useCallback(
+    (noteId: string, title: string) => openComposer(noteId, title),
+    [openComposer],
+  );
 
-  const handleCloneNote = (noteId: string) => {
-    const sourceNote = notes.find((note) => note.id === noteId);
-    if (!sourceNote) return;
-    openComposer(undefined, `${sourceNote.title} Copy`, sourceNote.id);
-  };
+  const handleCloneNote = useCallback(
+    (noteId: string) => {
+      const sourceNote = notes.find((note) => note.id === noteId);
+      if (!sourceNote) return;
+      openComposer(undefined, `${sourceNote.title} Copy`, sourceNote.id);
+    },
+    [notes, openComposer],
+  );
 
-  const closeComposer = () => {
+  const closeComposer = useCallback(() => {
+    if (isSubmittingNote) return;
     setDraftTitle('');
     setEditingNoteId(null);
     setCloningNoteId(null);
     setComposerOpen(false);
-  };
+  }, [isSubmittingNote]);
 
-  const submitNote = async () => {
+  const submitNote = useCallback(async () => {
+    if (isSubmittingNote) return;
     const cleaned = draftTitle.trim();
     if (!cleaned) {
-      Alert.alert('Title required', 'A note title is required.');
+      Alert.alert('Title required', 'Please enter a title for your note.');
       return;
     }
 
+    setSubmittingNote(true);
     try {
       if (editingNoteId) {
         await updateNote(editingNoteId, cleaned);
+        setComposerOpen(false);
       } else if (cloningNoteId) {
         await cloneNote(cloningNoteId, cleaned);
+        setComposerOpen(false);
       } else {
         const note = await createNote(cleaned);
+        setComposerOpen(false);
         router.push({ pathname: '/(app)/notes/[id]', params: { id: note.id } });
       }
-      closeComposer();
+      setDraftTitle('');
+      setEditingNoteId(null);
+      setCloningNoteId(null);
     } catch (error) {
       Alert.alert('Unable to save note', error instanceof Error ? error.message : 'Unknown error');
+    } finally {
+      setSubmittingNote(false);
     }
-  };
+  }, [isSubmittingNote, draftTitle, editingNoteId, cloningNoteId, updateNote, cloneNote, createNote]);
 
-  const handleDeleteNote = (noteId: string) => {
-    Alert.alert('Delete note?', 'This will remove the note and all its entries.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteNote(noteId);
-          } catch (error) {
-            Alert.alert('Delete failed', error instanceof Error ? error.message : 'Unknown error');
-          }
+  const handleDeleteNote = useCallback(
+    (noteId: string) => {
+      Alert.alert('Delete note?', 'This will remove the note and all its entries.', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteNote(noteId);
+            } catch (error) {
+              Alert.alert('Delete failed', error instanceof Error ? error.message : 'Unknown error');
+            }
+          },
         },
-      },
-    ]);
-  };
+      ]);
+    },
+    [deleteNote],
+  );
 
-  const toggleNoteSelection = (noteId: string) => {
+  const toggleNoteSelection = useCallback((noteId: string) => {
     setSelectedNoteIds((current) => {
       const next = new Set(current);
       if (next.has(noteId)) next.delete(noteId);
       else next.add(noteId);
       return next;
     });
-  };
+  }, []);
 
-  const startNoteSelection = (noteId: string) => {
+  const startNoteSelection = useCallback((noteId: string) => {
     setSelectedNoteIds((current) => new Set(current).add(noteId));
-  };
+  }, []);
 
-  const handleNotePress = (noteId: string) => {
-    if (selectionMode) {
-      toggleNoteSelection(noteId);
-      return;
+  const handleSelectAll = useCallback(() => {
+    if (selectedNoteIds.size === filteredNotes.length) {
+      setSelectedNoteIds(new Set());
+    } else {
+      setSelectedNoteIds(new Set(filteredNotes.map((n) => n.id)));
     }
-    router.push({ pathname: '/(app)/notes/[id]', params: { id: noteId } });
-  };
+  }, [selectedNoteIds.size, filteredNotes]);
 
-  const handleDeleteSelected = () => {
+  const handleNotePress = useCallback(
+    (noteId: string) => {
+      if (selectionMode) {
+        toggleNoteSelection(noteId);
+        return;
+      }
+      router.push({ pathname: '/(app)/notes/[id]', params: { id: noteId } });
+    },
+    [selectionMode, toggleNoteSelection],
+  );
+
+  const handleDeleteSelected = useCallback(() => {
     const noteIds = [...selectedNoteIds];
     if (noteIds.length === 0 || isDeletingSelected) return;
 
-    Alert.alert('Delete selected notes?', `Delete ${noteIds.length} notes and all their entries?`, [
+    const label = noteIds.length === 1 ? '1 note' : `${noteIds.length} notes`;
+    Alert.alert('Delete selected?', `Delete ${label} and all their entries?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -135,7 +208,33 @@ export default function HomeScreen() {
         },
       },
     ]);
-  };
+  }, [selectedNoteIds, isDeletingSelected, deleteNotes]);
+
+  const renderNoteItem = useCallback(
+    ({ item: note }: { item: (typeof filteredNotes)[number] }) => (
+      <NoteCard
+        note={note}
+        entries={entries}
+        onPress={() => handleNotePress(note.id)}
+        onLongPress={() => startNoteSelection(note.id)}
+        selected={selectedNoteIds.has(note.id)}
+        selectionMode={selectionMode}
+        onEdit={() => handleEditNote(note.id, note.title)}
+        onClone={() => handleCloneNote(note.id)}
+        onDelete={() => handleDeleteNote(note.id)}
+      />
+    ),
+    [
+      entries,
+      handleNotePress,
+      startNoteSelection,
+      selectedNoteIds,
+      selectionMode,
+      handleEditNote,
+      handleCloneNote,
+      handleDeleteNote,
+    ],
+  );
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -145,59 +244,131 @@ export default function HomeScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={12}
-        renderItem={({ item: note }) => (
-          <NoteCard
-            note={note}
-            entries={entries}
-            onPress={() => handleNotePress(note.id)}
-            onLongPress={() => startNoteSelection(note.id)}
-            selected={selectedNoteIds.has(note.id)}
-            selectionMode={selectionMode}
-            onEdit={() => handleEditNote(note.id, note.title)}
-            onClone={() => handleCloneNote(note.id)}
-            onDelete={() => handleDeleteNote(note.id)}
-          />
-        )}
+        showsVerticalScrollIndicator={false}
+        renderItem={renderNoteItem}
         ListHeaderComponent={
-          <>
+          <View>
+            {/* Top Identity Header */}
             <View style={styles.headerRow}>
-              <View>
-                <Text style={styles.eyebrow}>Welcome back</Text>
-                <Text style={styles.title}>{user?.displayName ?? 'Money Tracker'}</Text>
+              <View style={styles.headerContent}>
+                <Text style={styles.eyebrow}>WELCOME BACK</Text>
+                <Text style={styles.title} numberOfLines={1}>
+                  {user?.displayName?.trim() || 'Money Tracker'}
+                </Text>
               </View>
-              <Pressable style={styles.profileButton} onPress={() => router.push('/(app)/profile')}>
-                <Text style={styles.profileText}>{user?.displayName?.slice(0, 1).toUpperCase() ?? 'M'}</Text>
+
+              <Pressable
+                style={({ pressed }) => [styles.avatarRing, pressed && styles.pressed]}
+                onPress={() => router.push('/(app)/profile')}
+                accessibilityRole="button"
+                accessibilityLabel="Open profile"
+              >
+                <View style={styles.profileButton}>
+                  <Text style={styles.profileText}>{avatarInitial}</Text>
+                </View>
               </Pressable>
             </View>
 
+            {/* Quick Summary Strip (shown when notes exist) */}
+            {notes.length > 0 && (
+              <View style={styles.summaryStrip}>
+                <View style={styles.summaryPrimary}>
+                  <Text style={styles.summaryPrimaryLabel}>TOTAL TRACKED</Text>
+                  <Text style={styles.summaryPrimaryValue} numberOfLines={1} adjustsFontSizeToFit>
+                    {formatCurrency(totalTracked)}
+                  </Text>
+                </View>
+                <View style={styles.summaryDivider} />
+                <View style={styles.summarySecondary}>
+                  <Text style={styles.summarySecondaryLabel}>NOTES</Text>
+                  <Text style={styles.summarySecondaryValue}>{notes.length}</Text>
+                </View>
+              </View>
+            )}
+
+            {/* Search & Create Toolbar */}
             <View style={styles.toolbar}>
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search notes"
-                placeholderTextColor={theme.quiet}
-                style={styles.searchInput}
-              />
-              <Pressable style={styles.primaryButton} onPress={handleCreateNote}>
+              <View style={styles.searchContainer}>
+                <Text style={styles.searchIcon}>⌕</Text>
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search notes…"
+                  placeholderTextColor={theme.quiet}
+                  style={styles.searchInput}
+                  returnKeyType="search"
+                  autoCorrect={false}
+                  accessibilityLabel="Search notes"
+                />
+                {hasSearchQuery && (
+                  <Pressable
+                    onPress={() => setQuery('')}
+                    hitSlop={8}
+                    style={styles.clearSearchButton}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                  >
+                    <Text style={styles.clearSearchText}>✕</Text>
+                  </Pressable>
+                )}
+              </View>
+
+              <Pressable
+                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+                onPress={handleCreateNote}
+                accessibilityRole="button"
+              >
                 <Text style={styles.primaryText}>+ New</Text>
               </Pressable>
             </View>
 
-            {selectionMode && (
+            {/* Contextual Selection Bar vs Section Title */}
+            {selectionMode ? (
               <View style={styles.selectionToolbar}>
-                <Text style={styles.selectionCount}>{selectedNoteIds.size} selected</Text>
-                <Pressable onPress={() => setSelectedNoteIds(new Set())} disabled={isDeletingSelected}>
+                <View style={styles.selectionInfo}>
+                  <Text style={styles.selectionCount}>{selectedNoteIds.size} selected</Text>
+                  <Pressable onPress={handleSelectAll} hitSlop={6}>
+                    <Text style={styles.selectAllLink}>
+                      {selectedNoteIds.size === filteredNotes.length ? 'Deselect all' : 'Select all'}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                <Pressable
+                  onPress={() => setSelectedNoteIds(new Set())}
+                  disabled={isDeletingSelected}
+                  hitSlop={8}
+                >
                   <Text style={styles.cancelSelectionText}>Cancel</Text>
                 </Pressable>
+
                 <Pressable
-                  style={[styles.deleteSelectedButton, isDeletingSelected && styles.deleteSelectedButtonDisabled]}
+                  style={({ pressed }) => [
+                    styles.deleteSelectedButton,
+                    isDeletingSelected && styles.buttonDisabled,
+                    pressed && !isDeletingSelected && styles.pressed,
+                  ]}
                   onPress={handleDeleteSelected}
-                  disabled={isDeletingSelected}>
-                  <Text style={styles.deleteSelectedText}>{isDeletingSelected ? 'Deleting…' : 'Delete'}</Text>
+                  disabled={isDeletingSelected}
+                >
+                  {isDeletingSelected ? (
+                    <ActivityIndicator size="small" color={theme.surface} />
+                  ) : (
+                    <Text style={styles.deleteSelectedText}>Delete</Text>
+                  )}
                 </Pressable>
               </View>
+            ) : (
+              <View style={styles.listHeading}>
+                <Text style={styles.listTitle}>
+                  {hasSearchQuery ? 'Search results' : 'Your notes'}
+                </Text>
+                <View style={styles.countPill}>
+                  <Text style={styles.countPillText}>{filteredNotes.length}</Text>
+                </View>
+              </View>
             )}
-          </>
+          </View>
         }
         ListEmptyComponent={
           initialSyncing && !hasSearchQuery ? (
@@ -206,14 +377,34 @@ export default function HomeScreen() {
             </View>
           ) : (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>{hasSearchQuery ? 'No search results' : 'No notes yet'}</Text>
-              {!hasSearchQuery && (
-                <>
-                  <Text style={styles.emptyBody}>Create your first note to track monthly expenses, recurring bills, or investment goals.</Text>
-                  <Pressable style={styles.primaryButton} onPress={handleCreateNote}>
-                    <Text style={styles.primaryText}>Create note</Text>
-                  </Pressable>
-                </>
+              <View style={styles.emptyIcon}>
+                <Text style={styles.emptyIconText}>{hasSearchQuery ? '⌕' : '✦'}</Text>
+              </View>
+
+              <Text style={styles.emptyTitle}>
+                {hasSearchQuery ? 'No matching notes' : 'A fresh start'}
+              </Text>
+
+              <Text style={styles.emptyBody}>
+                {hasSearchQuery
+                  ? `Nothing matched "${trimmedQuery}". Try a different keyword.`
+                  : 'Create your first note to organize expenses, recurring bills, payments, and financial goals.'}
+              </Text>
+
+              {hasSearchQuery ? (
+                <Pressable
+                  style={({ pressed }) => [styles.secondaryEmptyButton, pressed && styles.pressed]}
+                  onPress={() => setQuery('')}
+                >
+                  <Text style={styles.secondaryEmptyText}>Clear search</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+                  onPress={handleCreateNote}
+                >
+                  <Text style={styles.primaryText}>+ Create your first note</Text>
+                </Pressable>
               )}
             </View>
           )
@@ -225,6 +416,7 @@ export default function HomeScreen() {
         title={draftTitle}
         isEditing={Boolean(editingNoteId)}
         isCloning={Boolean(cloningNoteId)}
+        isSubmitting={isSubmittingNote}
         inputRef={titleInputRef}
         onChangeTitle={setDraftTitle}
         onClose={closeComposer}
@@ -239,223 +431,452 @@ type NoteComposerProps = {
   title: string;
   isEditing: boolean;
   isCloning: boolean;
+  isSubmitting: boolean;
   inputRef: React.RefObject<TextInput | null>;
   onChangeTitle: (value: string) => void;
   onClose: () => void;
   onSubmit: () => void;
 };
 
-function NoteComposer({ visible, title, isEditing, isCloning, inputRef, onChangeTitle, onClose, onSubmit }: NoteComposerProps) {
+function NoteComposer({
+  visible,
+  title,
+  isEditing,
+  isCloning,
+  isSubmitting,
+  inputRef,
+  onChangeTitle,
+  onClose,
+  onSubmit,
+}: NoteComposerProps) {
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+
   useEffect(() => {
     if (!visible) return;
     const focusTimer = setTimeout(() => inputRef.current?.focus(), 120);
     return () => clearTimeout(focusTimer);
   }, [visible, inputRef]);
 
+  const modalHeading = isEditing ? 'Rename note' : isCloning ? 'Duplicate note' : 'New note';
+  const submitLabel = isEditing ? 'Save' : isCloning ? 'Create copy' : 'Create';
+
   return (
     <AnimatedModal visible={visible} onClose={onClose}>
-      <Text style={styles.modalTitle}>
-        {isEditing ? 'Edit note' : isCloning ? 'Clone note' : 'New note'}
+      <Text style={styles.modalTitle}>{modalHeading}</Text>
+      <Text style={styles.modalSubtitle}>
+        {isEditing
+          ? 'Update the title for this note.'
+          : isCloning
+            ? 'All entries from the original note will be copied.'
+            : 'Give your ledger or expense group a clear name.'}
       </Text>
-      <ScrollView
-        style={styles.modalScroll}
-        contentContainerStyle={styles.modalScrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <TextInput
-          ref={inputRef}
-          value={title}
-          onChangeText={onChangeTitle}
-          placeholder="Note title"
-          placeholderTextColor={theme.quiet}
-          style={styles.modalInput}
-        />
-      </ScrollView>
+
+      <TextInput
+        ref={inputRef}
+        value={title}
+        onChangeText={onChangeTitle}
+        placeholder="e.g. Monthly Groceries, Goa Trip…"
+        placeholderTextColor={theme.quiet}
+        style={styles.modalInput}
+        returnKeyType="done"
+        onSubmitEditing={onSubmit}
+        editable={!isSubmitting}
+      />
+
       <View style={styles.modalActions}>
-        <Pressable style={styles.modalSecondary} onPress={onClose}>
+        <Pressable
+          style={({ pressed }) => [styles.modalSecondary, pressed && styles.pressed]}
+          onPress={onClose}
+          disabled={isSubmitting}
+        >
           <Text style={styles.modalSecondaryText}>Cancel</Text>
         </Pressable>
-        <Pressable style={styles.modalPrimary} onPress={onSubmit}>
-          <Text style={styles.modalPrimaryText}>
-            {isEditing ? 'Save' : isCloning ? 'Create copy' : 'Create'}
-          </Text>
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.modalPrimary,
+            isSubmitting && styles.buttonDisabled,
+            pressed && !isSubmitting && styles.pressed,
+          ]}
+          onPress={onSubmit}
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator size="small" color={theme.surface} />
+          ) : (
+            <Text style={styles.modalPrimaryText}>{submitLabel}</Text>
+          )}
         </Pressable>
       </View>
     </AnimatedModal>
   );
 }
 
-const makeStyles = (theme: MoneyThemeColors) => StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: theme.canvas,
-  },
-  content: {
-    padding: 22,
-    paddingBottom: 32,
-    gap: 4,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 18,
-  },
-  eyebrow: {
-    color: theme.clay,
-    fontSize: 12,
-    textTransform: 'uppercase',
-    fontWeight: '700',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '600',
-    fontFamily: 'serif',
-    color: theme.ink,
-    marginTop: 4,
-  },
-  profileButton: {
-    width: 44,
-    height: 44,
-    backgroundColor: theme.pine,
-    borderRadius: 5,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  profileText: {
-    color: theme.surface,
-    fontWeight: '700',
-    fontSize: 16,
-  },
-  toolbar: {
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  selectionToolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 12,
-    marginBottom: 14,
-    backgroundColor: theme.surface,
-    borderWidth: 1,
-    borderColor: theme.line,
-    borderRadius: 6,
-  },
-  selectionCount: {
-    flex: 1,
-    color: theme.ink,
-    fontWeight: '700',
-  },
-  cancelSelectionText: {
-    color: theme.muted,
-    fontWeight: '600',
-    paddingVertical: 8,
-  },
-  deleteSelectedButton: {
-    backgroundColor: theme.danger,
-    borderRadius: 5,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  deleteSelectedButtonDisabled: {
-    opacity: 0.55,
-  },
-  deleteSelectedText: {
-    color: theme.surface,
-    fontWeight: '700',
-  },
-  searchInput: {
-    flex: 1,
-    backgroundColor: theme.surface,
-    borderRadius: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: theme.line,
-    color: theme.ink,
-  },
-  primaryButton: {
-    backgroundColor: theme.pine,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 5,
-  },
-  primaryText: {
-    color: theme.surface,
-    fontWeight: '700',
-  },
-  emptyState: {
-    backgroundColor: theme.surface,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: theme.line,
-    padding: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
-  emptyTitle: {
-    fontSize: 22,
-    fontFamily: 'serif',
-    fontWeight: '600',
-    color: theme.ink,
-  },
-  emptyBody: {
-    textAlign: 'center',
-    color: theme.muted,
-    lineHeight: 22,
-  },
-  modalScroll: {
-    flexGrow: 0,
-  },
-  modalScrollContent: {
-    flexGrow: 1,
-  },
-  modalTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    fontFamily: 'serif',
-    color: theme.ink,
-  },
-  modalInput: {
-    borderWidth: 1,
-    borderColor: theme.line,
-    backgroundColor: theme.canvas,
-    borderRadius: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: theme.ink,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 12,
-  },
-  modalSecondary: {
-    borderRadius: 5,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: theme.surfaceSoft,
-  },
-  modalSecondaryText: {
-    color: theme.ink,
-    fontWeight: '700',
-  },
-  modalPrimary: {
-    borderRadius: 5,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: theme.pine,
-  },
-  modalPrimaryText: {
-    color: theme.surface,
-    fontWeight: '700',
-  },
-});
+const makeStyles = (theme: MoneyThemeColors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: theme.canvas,
+    },
+    content: {
+      paddingHorizontal: 18,
+      paddingTop: 12,
+      paddingBottom: 32,
+      gap: 12,
+    },
+
+    /* Header */
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 16,
+      gap: 12,
+    },
+    headerContent: {
+      flex: 1,
+    },
+    eyebrow: {
+      color: theme.clay,
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 1.1,
+      marginBottom: 2,
+    },
+    title: {
+      fontSize: 26,
+      fontWeight: '800',
+      color: theme.ink,
+      letterSpacing: -0.6,
+    },
+    avatarRing: {
+      padding: 2.5,
+      borderRadius: 24,
+      borderWidth: 1.5,
+      borderColor: theme.pine,
+    },
+    profileButton: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: theme.pine,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    profileText: {
+      color: theme.surface,
+      fontWeight: '800',
+      fontSize: 15,
+    },
+
+    /* Summary Strip */
+    summaryStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.pine,
+      borderRadius: 16,
+      paddingVertical: 14,
+      paddingHorizontal: 18,
+      marginBottom: 16,
+      ...Platform.select({
+        ios: {
+          shadowColor: theme.pine,
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.2,
+          shadowRadius: 10,
+        },
+        android: {
+          elevation: 3,
+        },
+      }),
+    },
+    summaryPrimary: {
+      flex: 1,
+      paddingRight: 12,
+    },
+    summaryPrimaryLabel: {
+      color: theme.surface,
+      opacity: 0.75,
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 0.8,
+    },
+    summaryPrimaryValue: {
+      color: theme.surface,
+      fontSize: 21,
+      fontWeight: '800',
+      letterSpacing: -0.4,
+      marginTop: 2,
+    },
+    summaryDivider: {
+      width: 1,
+      height: 30,
+      backgroundColor: theme.surface,
+      opacity: 0.2,
+      marginHorizontal: 14,
+    },
+    summarySecondary: {
+      alignItems: 'flex-end',
+    },
+    summarySecondaryLabel: {
+      color: theme.surface,
+      opacity: 0.75,
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 0.8,
+    },
+    summarySecondaryValue: {
+      color: theme.surface,
+      fontSize: 20,
+      fontWeight: '800',
+      marginTop: 2,
+    },
+
+    /* Search & Create */
+    toolbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginBottom: 18,
+    },
+    searchContainer: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: theme.line,
+      paddingHorizontal: 12,
+      height: 46,
+    },
+    searchIcon: {
+      fontSize: 20,
+      color: theme.muted,
+      marginRight: 8,
+    },
+    searchInput: {
+      flex: 1,
+      color: theme.ink,
+      fontSize: 14,
+      paddingVertical: 0,
+    },
+    clearSearchButton: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: theme.surfaceSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: 6,
+    },
+    clearSearchText: {
+      color: theme.muted,
+      fontSize: 11,
+      fontWeight: '700',
+    },
+    primaryButton: {
+      backgroundColor: theme.pine,
+      paddingHorizontal: 18,
+      height: 46,
+      borderRadius: 14,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    primaryText: {
+      color: theme.surface,
+      fontWeight: '700',
+      fontSize: 14,
+    },
+    pressed: {
+      opacity: 0.82,
+      transform: [{ scale: 0.98 }],
+    },
+    buttonDisabled: {
+      opacity: 0.55,
+    },
+
+    /* List Heading & Selection Bar */
+    listHeading: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 2,
+    },
+    listTitle: {
+      fontSize: 16,
+      fontWeight: '800',
+      color: theme.ink,
+      letterSpacing: -0.3,
+    },
+    countPill: {
+      backgroundColor: theme.surfaceSoft,
+      borderWidth: 1,
+      borderColor: theme.line,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 10,
+    },
+    countPillText: {
+      color: theme.ink,
+      fontSize: 11,
+      fontWeight: '700',
+    },
+    selectionToolbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      marginBottom: 2,
+      backgroundColor: theme.surface,
+      borderWidth: 1,
+      borderColor: theme.pine,
+      borderRadius: 14,
+    },
+    selectionInfo: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    selectionCount: {
+      color: theme.ink,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+    selectAllLink: {
+      color: theme.pine,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    cancelSelectionText: {
+      color: theme.muted,
+      fontSize: 13,
+      fontWeight: '600',
+      paddingVertical: 6,
+    },
+    deleteSelectedButton: {
+      backgroundColor: theme.danger,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      minHeight: 34,
+      minWidth: 68,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    deleteSelectedText: {
+      color: theme.surface,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+
+    /* Empty State */
+    emptyState: {
+      backgroundColor: theme.surface,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: theme.line,
+      paddingHorizontal: 24,
+      paddingVertical: 36,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+      marginTop: 6,
+    },
+    emptyIcon: {
+      width: 54,
+      height: 54,
+      borderRadius: 18,
+      backgroundColor: theme.surfaceSoft,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    emptyIconText: {
+      fontSize: 24,
+      color: theme.pine,
+    },
+    emptyTitle: {
+      fontSize: 19,
+      fontWeight: '800',
+      color: theme.ink,
+      letterSpacing: -0.3,
+    },
+    emptyBody: {
+      textAlign: 'center',
+      color: theme.muted,
+      fontSize: 13,
+      lineHeight: 20,
+      marginBottom: 4,
+    },
+    secondaryEmptyButton: {
+      backgroundColor: theme.surfaceSoft,
+      borderWidth: 1,
+      borderColor: theme.line,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 12,
+    },
+    secondaryEmptyText: {
+      color: theme.ink,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+
+    /* Composer Modal */
+    modalTitle: {
+      fontSize: 20,
+      fontWeight: '800',
+      color: theme.ink,
+      letterSpacing: -0.4,
+    },
+    modalSubtitle: {
+      fontSize: 13,
+      color: theme.muted,
+      marginTop: 4,
+      marginBottom: 14,
+    },
+    modalInput: {
+      borderWidth: 1,
+      borderColor: theme.line,
+      backgroundColor: theme.canvas,
+      borderRadius: 13,
+      paddingHorizontal: 14,
+      paddingVertical: 13,
+      fontSize: 15,
+      color: theme.ink,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: 10,
+      marginTop: 16,
+    },
+    modalSecondary: {
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      minHeight: 42,
+      justifyContent: 'center',
+      backgroundColor: theme.surfaceSoft,
+    },
+    modalSecondaryText: {
+      color: theme.ink,
+      fontWeight: '600',
+      fontSize: 13,
+    },
+    modalPrimary: {
+      borderRadius: 12,
+      paddingHorizontal: 20,
+      minHeight: 42,
+      minWidth: 84,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: theme.pine,
+    },
+    modalPrimaryText: {
+      color: theme.surface,
+      fontWeight: '700',
+      fontSize: 13,
+    },
+  });

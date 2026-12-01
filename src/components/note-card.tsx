@@ -1,8 +1,15 @@
+
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { formatCurrency, getNoteSummary } from '@/lib/finance';
 import { MoneyEntry, MoneyNote } from '@/types/finance';
+import { Feather } from '@expo/vector-icons';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 interface NoteCardProps {
   note: MoneyNote;
@@ -16,10 +23,29 @@ interface NoteCardProps {
   selectionMode: boolean;
 }
 
-export function NoteCard({ note, entries, onPress, onEdit, onClone, onDelete, onLongPress, selected, selectionMode }: NoteCardProps) {
+export function NoteCard({
+  note,
+  entries,
+  onPress,
+  onEdit,
+  onClone,
+  onDelete,
+  onLongPress,
+  selected,
+  selectionMode,
+}: NoteCardProps) {
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+
   const summary = getNoteSummary(note, entries);
+
+  const paidPercent = Math.min(
+    Math.max(Number(summary.paidPercent) || 0, 0),
+    100,
+  );
+
+  const isCompleted =
+    summary.entryCount > 0 && paidPercent >= 100;
 
   return (
     <Pressable
@@ -27,178 +53,398 @@ export function NoteCard({ note, entries, onPress, onEdit, onClone, onDelete, on
       accessibilityState={{ selected }}
       onPress={onPress}
       onLongPress={onLongPress}
-      style={[styles.card, selected && styles.selectedCard]}>
+      style={({ pressed }) => [
+        styles.card,
+        selected && styles.selectedCard,
+        isCompleted && styles.completedCard,
+        pressed && styles.cardPressed,
+      ]}
+    >
+      {/* Header */}
       <View style={styles.headerRow}>
         <View style={styles.titleWrap}>
-          <Text style={styles.title}>{note.title}</Text>
-          <Text style={styles.meta}>{summary.entryCount} entries</Text>
+          <View style={styles.noteIcon}>
+            <Feather
+              name="file-text"
+              size={19}
+              color={theme.pine}
+            />
+          </View>
+
+          <View style={styles.titleContent}>
+            <Text style={styles.title} numberOfLines={1}>
+              {note.title}
+            </Text>
+
+            <Text style={styles.meta}>
+              {summary.entryCount}{' '}
+              {summary.entryCount === 1 ? 'entry' : 'entries'}
+            </Text>
+          </View>
         </View>
+
         {selectionMode ? (
-          <View style={[styles.selectionIndicator, selected && styles.selectionIndicatorSelected]}>
-            {selected && <Text style={styles.selectionCheck}>✓</Text>}
+          <View
+            style={[
+              styles.selectionIndicator,
+              selected && styles.selectionIndicatorSelected,
+            ]}
+          >
+            {selected && (
+              <Feather
+                name="check"
+                size={14}
+                color={theme.surface}
+              />
+            )}
           </View>
         ) : (
           <View style={styles.miniActions}>
-            <Text onPress={onEdit} style={styles.pill}>Edit</Text>
-            <Text onPress={onClone} style={styles.pill}>Clone</Text>
-            <Text onPress={onDelete} style={[styles.pill, styles.danger]}>Delete</Text>
+            <Pressable
+              style={styles.actionButton}
+              onPress={(event) => {
+                event.stopPropagation();
+                onEdit();
+              }}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Edit note"
+            >
+              <Feather
+                name="edit-2"
+                size={16}
+                color={theme.muted}
+              />
+            </Pressable>
+
+            <Pressable
+              style={styles.actionButton}
+              onPress={(event) => {
+                event.stopPropagation();
+                onClone();
+              }}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Duplicate note"
+            >
+              <Feather
+                name="copy"
+                size={16}
+                color={theme.muted}
+              />
+            </Pressable>
+
+            <Pressable
+              style={styles.deleteActionButton}
+              onPress={(event) => {
+                event.stopPropagation();
+                onDelete();
+              }}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Delete note"
+            >
+              <Feather
+                name="trash-2"
+                size={16}
+                color={theme.danger}
+              />
+            </Pressable>
           </View>
         )}
       </View>
-      <Text style={styles.total}>{formatCurrency(summary.totalPaise)}</Text>
-      <View style={styles.row}>
-        <Text style={styles.label}>Paid</Text>
-        <Text style={styles.value}>{formatCurrency(summary.paidPaise)}</Text>
+
+      {/* Financial summary */}
+      <View style={styles.totalSection}>
+        <Text style={styles.totalLabel}>TOTAL AMOUNT</Text>
+
+        <Text
+          style={styles.total}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          {formatCurrency(summary.totalPaise)}
+        </Text>
       </View>
-      <View style={styles.row}>
-        <Text style={styles.label}>Pending</Text>
-        <Text style={styles.value}>{formatCurrency(summary.pendingPaise)}</Text>
-      </View>
-      <View style={styles.progressWrap}>
-        <View style={[styles.progressBar, { width: `${Math.min(summary.paidPercent, 100)}%` }]} />
-      </View>
-      <Text style={styles.completion}>{Math.round(summary.paidPercent)}% complete</Text>
-      {summary.entryCount > 0 && summary.paidPercent >= 100 ? (
-        <View pointerEvents="none" style={styles.completedStampPosition}>
-          <View style={styles.completedStamp}>
-            <Text style={styles.completedStampText}>COMPLETED</Text>
+
+      {/* Paid and Pending */}
+      <View style={styles.paymentRow}>
+        <View style={styles.paymentItem}>
+          <View style={styles.paymentLabelRow}>
+            <View style={styles.paidDot} />
+            <Text style={styles.label}>Paid</Text>
           </View>
+
+          <Text style={styles.value}>
+            {formatCurrency(summary.paidPaise)}
+          </Text>
         </View>
-      ) : null}
+
+        <View style={styles.paymentDivider} />
+
+        <View style={styles.paymentItem}>
+          <View style={styles.paymentLabelRow}>
+            <View style={styles.pendingDot} />
+            <Text style={styles.label}>Pending</Text>
+          </View>
+
+          <Text style={styles.value}>
+            {formatCurrency(summary.pendingPaise)}
+          </Text>
+        </View>
+      </View>
+
+      {/* Progress */}
+      <View style={styles.progressSection}>
+        <View style={styles.progressHeader}>
+          <Text style={styles.progressTitle}>
+            Payment progress
+          </Text>
+
+          <Text style={styles.completion}>
+            {Math.round(paidPercent)}%
+          </Text>
+        </View>
+
+        <View style={styles.progressTrack}>
+          <View
+            style={[
+              styles.progressBar,
+              { width: `${paidPercent}%` },
+            ]}
+          />
+        </View>
+      </View>
+
+      {/* Completed badge */}
+      {isCompleted && (
+        <View style={styles.completedBadge}>
+          <Feather
+            name="check-circle"
+            size={13}
+            color={theme.paid}
+          />
+          <Text style={styles.completedBadgeText}>
+            Fully paid
+          </Text>
+        </View>
+      )}
     </Pressable>
   );
 }
 
-const makeStyles = (theme: MoneyThemeColors) => StyleSheet.create({
-  card: {
-    position: 'relative',
-    backgroundColor: theme.surface,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: theme.line,
-    borderLeftWidth: 3,
-    borderLeftColor: theme.clay,
-    padding: 16,
-    marginBottom: 14,
-  },
-  selectedCard: {
-    borderColor: theme.pine,
-    backgroundColor: theme.surfaceSoft,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  titleWrap: { flex: 1 },
-  title: {
-    fontSize: 18,
-    color: theme.ink,
-    fontFamily: 'serif',
-    fontWeight: '600',
-  },
-  meta: {
-    color: theme.muted,
-    fontSize: 12,
-    marginTop: 4,
-  },
-  miniActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  selectionIndicator: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.muted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  selectionIndicatorSelected: {
-    backgroundColor: theme.pine,
-    borderColor: theme.pine,
-  },
-  selectionCheck: {
-    color: theme.surface,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  pill: {
-    color: theme.ink,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: theme.surfaceSoft,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  danger: {
-    color: theme.danger,
-    backgroundColor: theme.dangerSoft,
-  },
-  total: {
-    fontSize: 28,
-    color: theme.ink,
-    fontFamily: 'serif',
-    fontWeight: '600',
-    marginBottom: 12,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  label: {
-    color: theme.muted,
-    fontSize: 13,
-  },
-  value: {
-    color: theme.ink,
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  progressWrap: {
-    height: 8,
-    backgroundColor: theme.surfaceSoft,
-    borderRadius: 999,
-    overflow: 'hidden',
-    marginTop: 12,
-  },
-  progressBar: {
-    height: '100%',
-    backgroundColor: theme.paid,
-    borderRadius: 999,
-  },
-  completion: {
-    textAlign: 'right',
-    marginTop: 8,
-    color: theme.muted,
-    fontWeight: '600',
-    fontSize: 12,
-  },
-  completedStampPosition: {
-    position: 'absolute',
-    top: '42%',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    zIndex: 1,
-    opacity: 0.9,
-  },
-  completedStamp: {
-    borderColor: theme.paid,
-    borderRadius: 6,
-    backgroundColor: theme.paidSoft,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    transform: [{ rotate: '-14deg' }],
-  },
-  completedStampText: {
-    color: theme.paid,
-    fontSize: 18,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-});
+const makeStyles = (theme: MoneyThemeColors) =>
+  StyleSheet.create({
+    // Card
+    card: {
+      backgroundColor: theme.surface,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: theme.line,
+      padding: 16,
+      marginBottom: 14,
+    },
+    cardPressed: {
+      opacity: 0.92,
+    },
+    selectedCard: {
+      borderColor: theme.pine,
+      borderWidth: 1.5,
+      backgroundColor: theme.surfaceSoft,
+    },
+    completedCard: {
+      borderColor: theme.paid,
+    },
+
+    // Header
+    headerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 17,
+      gap: 8,
+    },
+    titleWrap: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minWidth: 0,
+    },
+    noteIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 13,
+      backgroundColor: theme.surfaceSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    titleContent: {
+      flex: 1,
+      minWidth: 0,
+    },
+    title: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: theme.ink,
+      letterSpacing: -0.3,
+    },
+    meta: {
+      fontSize: 11,
+      color: theme.muted,
+      marginTop: 3,
+    },
+
+    // Actions
+    miniActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    actionButton: {
+      width: 33,
+      height: 33,
+      borderRadius: 11,
+      backgroundColor: theme.surfaceSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    deleteActionButton: {
+      width: 33,
+      height: 33,
+      borderRadius: 11,
+      backgroundColor: theme.dangerSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+
+    // Selection
+    selectionIndicator: {
+      width: 23,
+      height: 23,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: theme.muted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    selectionIndicatorSelected: {
+      backgroundColor: theme.pine,
+      borderColor: theme.pine,
+    },
+
+    // Total
+    totalSection: {
+      marginBottom: 17,
+    },
+    totalLabel: {
+      fontSize: 9,
+      fontWeight: '700',
+      letterSpacing: 1.1,
+      color: theme.muted,
+      marginBottom: 4,
+    },
+    total: {
+      fontSize: 29,
+      fontWeight: '700',
+      color: theme.ink,
+      letterSpacing: -1,
+      fontVariant: ['tabular-nums'],
+    },
+
+    // Payment details
+    paymentRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 18,
+    },
+    paymentItem: {
+      flex: 1,
+      gap: 6,
+    },
+    paymentLabelRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+    },
+    paidDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: theme.paid,
+    },
+    pendingDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: theme.clay,
+    },
+    label: {
+      color: theme.muted,
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    value: {
+      color: theme.ink,
+      fontWeight: '700',
+      fontSize: 14,
+      fontVariant: ['tabular-nums'],
+    },
+    paymentDivider: {
+      width: 1,
+      height: 36,
+      backgroundColor: theme.line,
+      marginHorizontal: 12,
+    },
+
+    // Progress
+    progressSection: {
+      gap: 8,
+    },
+    progressHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    progressTitle: {
+      fontSize: 11,
+      fontWeight: '500',
+      color: theme.muted,
+    },
+    completion: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: theme.pine,
+      fontVariant: ['tabular-nums'],
+    },
+    progressTrack: {
+      height: 7,
+      backgroundColor: theme.surfaceSoft,
+      borderRadius: 99,
+      overflow: 'hidden',
+    },
+    progressBar: {
+      height: '100%',
+      backgroundColor: theme.paid,
+      borderRadius: 99,
+    },
+
+    // Completed
+    completedBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 5,
+      marginTop: 13,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      backgroundColor: theme.paidSoft,
+      borderRadius: 20,
+    },
+    completedBadgeText: {
+      color: theme.paid,
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 0.2,
+    },
+  });
