@@ -1,5 +1,5 @@
 import { DashboardSummary, EntryStatus, MoneyEntry, MoneyNote, NoteSummary, SortOption } from '@/types/finance';
-import { MoneyTheme, MoneyThemeColors } from '../constants/money-theme';
+import type { MoneyThemeColors } from '../constants/money-theme';
 
 export function createId(prefix = 'id'): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
@@ -32,12 +32,6 @@ export function formatCurrencyCompact(paise: number): string {
   return formatCurrency(paise);
 }
 
-export function isOverdue(entry: MoneyEntry, now = new Date()): boolean {
-  if (entry.status !== 'PENDING' || !entry.dueDate) return false;
-  const due = new Date(`${entry.dueDate}T00:00:00`);
-  return due < new Date(now.toDateString());
-}
-
 export function getEntryAmount(entry: MoneyEntry): number {
   if (entry.status === 'CANCELLED') return 0;
   if (entry.status === 'PAID') return entry.amountPaise;
@@ -53,15 +47,11 @@ export function calculateDashboard(entries: MoneyEntry[]): DashboardSummary {
   const pendingPaise = activeEntries
     .filter((entry) => entry.status === 'PENDING')
     .reduce((sum, entry) => sum + entry.amountPaise, 0);
-  const overduePaise = activeEntries
-    .filter((entry) => entry.status === 'PENDING' && isOverdue(entry))
-    .reduce((sum, entry) => sum + entry.amountPaise, 0);
 
   return {
     totalPaise,
     paidPaise,
     pendingPaise,
-    overduePaise,
     paidPercent: totalPaise === 0 ? 0 : (paidPaise / totalPaise) * 100,
   };
 }
@@ -75,15 +65,11 @@ export function getNoteSummary(note: MoneyNote, entries: MoneyEntry[]): NoteSumm
   const pendingPaise = noteEntries
     .filter((entry) => entry.status === 'PENDING')
     .reduce((sum, entry) => sum + entry.amountPaise, 0);
-  const overduePaise = noteEntries
-    .filter((entry) => entry.status === 'PENDING' && isOverdue(entry))
-    .reduce((sum, entry) => sum + entry.amountPaise, 0);
 
   return {
     totalPaise,
     paidPaise,
     pendingPaise,
-    overduePaise,
     entryCount: noteEntries.length,
     paidPercent: totalPaise === 0 ? 0 : (paidPaise / totalPaise) * 100,
   };
@@ -114,12 +100,6 @@ export function sortEntries(entries: MoneyEntry[], option: SortOption): MoneyEnt
       return sorted.sort((a, b) => a.title.localeCompare(b.title));
     case 'amount':
       return sorted.sort((a, b) => b.amountPaise - a.amountPaise);
-    case 'due-date':
-      return sorted.sort((a, b) => {
-        const aTime = a.dueDate ? new Date(`${a.dueDate}T00:00:00`).getTime() : Number.MAX_SAFE_INTEGER;
-        const bTime = b.dueDate ? new Date(`${b.dueDate}T00:00:00`).getTime() : Number.MAX_SAFE_INTEGER;
-        return aTime - bTime;
-      });
     case 'created':
       return sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     default:
@@ -127,7 +107,16 @@ export function sortEntries(entries: MoneyEntry[], option: SortOption): MoneyEnt
   }
 }
 
-export function getStatusColor(status: EntryStatus, theme: MoneyThemeColors = MoneyTheme): string {
+const DEFAULT_STATUS_COLORS: Pick<MoneyThemeColors, 'paid' | 'danger' | 'pending'> = {
+  paid: '#52745d',
+  danger: '#a65345',
+  pending: '#a46a43',
+};
+
+export function getStatusColor(
+  status: EntryStatus,
+  theme: Pick<MoneyThemeColors, 'paid' | 'danger' | 'pending'> = DEFAULT_STATUS_COLORS,
+): string {
   switch (status) {
     case 'PAID':
       return theme.paid;

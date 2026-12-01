@@ -1,5 +1,5 @@
 export type EntryStatus = 'PENDING' | 'PAID' | 'CANCELLED';
-export type SortOption = 'updated' | 'title' | 'created' | 'due-date' | 'amount';
+export type SortOption = 'updated' | 'title' | 'created' | 'amount';
 
 export interface AppUser {
   id: string;
@@ -34,7 +34,6 @@ export interface NoteSummary {
   totalPaise: number;
   paidPaise: number;
   pendingPaise: number;
-  overduePaise: number;
   entryCount: number;
   paidPercent: number;
 }
@@ -43,6 +42,5 @@ export interface DashboardSummary {
   totalPaise: number;
   paidPaise: number;
   pendingPaise: number;
-  overduePaise: number;
   paidPercent: number;
 }

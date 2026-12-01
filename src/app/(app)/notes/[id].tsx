@@ -121,22 +121,24 @@ export default function NoteDetailScreen() {
       return;
     }
 
-    const payload: Omit<MoneyEntry, 'id' | 'userId' | 'createdAt' | 'updatedAt'> = {
+    const entryFields = {
       noteId: note.id,
       title: title.trim(),
       amountPaise: parsedAmount,
       recipientUpiId: recipientUpiId.trim() || undefined,
-      status: 'PENDING',
-      paymentReference: undefined,
-      paidAt: undefined,
     };
 
     setSubmitting(true);
     try {
       if (editingEntryId) {
-        await updateEntry(editingEntryId, payload);
+        await updateEntry(editingEntryId, entryFields);
       } else {
-        await createEntry(payload);
+        await createEntry({
+          ...entryFields,
+          status: 'PENDING',
+          paymentReference: undefined,
+          paidAt: undefined,
+        });
       }
       resetForm();
       setFormOpen(false);

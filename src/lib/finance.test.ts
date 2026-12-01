@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MoneyEntry, MoneyNote } from '@/types/finance';
-import { calculateDashboard, formatCurrency, getNoteSummary, isOverdue, toPaise } from './finance';
+import { calculateDashboard, formatCurrency, getNoteSummary, toPaise } from './finance';
 
 const note: MoneyNote = {
   id: 'note-1',
@@ -19,7 +19,6 @@ const entries: MoneyEntry[] = [
     title: 'LIC Premium',
     amountPaise: 200000,
     status: 'PENDING',
-    dueDate: '2025-01-11',
     createdAt: '2025-01-01T00:00:00.000Z',
     updatedAt: '2025-01-01T00:00:00.000Z',
   },
@@ -57,17 +56,11 @@ describe('finance helpers', () => {
     expect(formatCurrency(200000)).toBe('₹2,000');
   });
 
-  it('marks overdue values only for pending, past-due items', () => {
-    expect(isOverdue(entries[0], new Date('2025-01-12T00:00:00.000Z'))).toBe(true);
-    expect(isOverdue(entries[1], new Date('2025-01-12T00:00:00.000Z'))).toBe(false);
-  });
-
   it('calculates active totals, paid totals, and overdue totals correctly', () => {
     const summary = calculateDashboard(entries);
     expect(summary.totalPaise).toBe(1200000);
     expect(summary.paidPaise).toBe(1000000);
     expect(summary.pendingPaise).toBe(200000);
-    expect(summary.overduePaise).toBe(200000);
   });
 
   it('returns safe note totals and zero values for empty notes', () => {
