@@ -4,6 +4,7 @@ import { SyncLoader } from '@/components/sync-loader';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { formatCurrency, getNoteSummary } from '@/lib/finance';
+import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -332,7 +333,7 @@ export default function HomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Dismiss backup reminder"
                 >
-                  <Text style={styles.backupDismissText}>✕</Text>
+                  <Feather name="x" size={16} color={theme.muted} />
                 </Pressable>
               </View>
             )}
@@ -340,7 +341,7 @@ export default function HomeScreen() {
             {/* Search & Create Toolbar */}
             <View style={styles.toolbar}>
               <View style={styles.searchContainer}>
-                <Text style={styles.searchIcon}>⌕</Text>
+                <Feather name="search" size={16} color={theme.muted} style={styles.searchIcon} />
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
@@ -359,7 +360,7 @@ export default function HomeScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Clear search"
                   >
-                    <Text style={styles.clearSearchText}>✕</Text>
+                    <Feather name="x" size={12} color={theme.muted} />
                   </Pressable>
                 )}
               </View>
@@ -429,7 +430,11 @@ export default function HomeScreen() {
           ) : (
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}>
-                <Text style={styles.emptyIconText}>{hasSearchQuery ? '⌕' : '✦'}</Text>
+                <Feather
+                  name={hasSearchQuery ? 'search' : 'file-plus'}
+                  size={22}
+                  color={theme.pine}
+                />
               </View>
 
               <Text style={styles.emptyTitle}>
@@ -657,6 +662,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
       color: theme.surface,
       fontSize: 21,
       fontWeight: '800',
+      fontVariant: ['tabular-nums'],
       letterSpacing: -0.4,
       marginTop: 2,
     },
@@ -724,12 +730,6 @@ const makeStyles = (theme: MoneyThemeColors) =>
       fontSize: 12,
       fontWeight: '700',
     },
-    backupDismissText: {
-      color: theme.muted,
-      fontSize: 14,
-      fontWeight: '600',
-      paddingHorizontal: 2,
-    },
 
     /* Search & Create */
     toolbar: {
@@ -750,8 +750,6 @@ const makeStyles = (theme: MoneyThemeColors) =>
       height: 46,
     },
     searchIcon: {
-      fontSize: 20,
-      color: theme.muted,
       marginRight: 8,
     },
     searchInput: {
@@ -768,11 +766,6 @@ const makeStyles = (theme: MoneyThemeColors) =>
       alignItems: 'center',
       justifyContent: 'center',
       marginLeft: 6,
-    },
-    clearSearchText: {
-      color: theme.muted,
-      fontSize: 11,
-      fontWeight: '700',
     },
     primaryButton: {
       backgroundColor: theme.pine,
@@ -890,10 +883,6 @@ const makeStyles = (theme: MoneyThemeColors) =>
       backgroundColor: theme.surfaceSoft,
       justifyContent: 'center',
       alignItems: 'center',
-    },
-    emptyIconText: {
-      fontSize: 24,
-      color: theme.pine,
     },
     emptyTitle: {
       fontSize: 19,

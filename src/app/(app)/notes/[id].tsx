@@ -559,6 +559,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
       color: theme.surface,
       fontSize: 28,
       fontWeight: '800',
+      fontVariant: ['tabular-nums'],
       letterSpacing: -0.6,
       marginTop: 4,
     },
@@ -612,6 +613,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
       color: theme.surface,
       fontSize: 15,
       fontWeight: '800',
+      fontVariant: ['tabular-nums'],
       marginTop: 2,
     },
 

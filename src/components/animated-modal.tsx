@@ -105,7 +105,9 @@ const makeStyles = (theme: MoneyThemeColors) => StyleSheet.create({
   },
   card: {
     backgroundColor: theme.surface,
-    borderRadius: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: theme.line,
     padding: 20,
     gap: 14,
   },
