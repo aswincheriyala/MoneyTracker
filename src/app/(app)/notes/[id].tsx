@@ -2,9 +2,10 @@ import { EntryItem } from '@/components/entry-item';
 import { UpiAppPicker } from '@/components/upi-app-picker';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
-import { formatCurrency, getNoteSummary, sortEntries } from '@/lib/finance';
+import { formatCurrency, formatNoteShareSummary, getNoteSummary, sortEntries } from '@/lib/finance';
 import { detectInstalledUpiApps, openUpiPayment, openUpiPaymentWithApp, UpiApp } from '@/lib/upi';
 import { MoneyEntry } from '@/types/finance';
+import { Feather } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -13,6 +14,7 @@ import {
   FlatList,
   Platform,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -279,6 +281,20 @@ export default function NoteDetailScreen() {
     ],
   );
 
+  const handleShareSummary = useCallback(async () => {
+    if (!note) return;
+    const message = formatNoteShareSummary(note, entries);
+    try {
+      await Share.share({
+        title: note.title,
+        message,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      Alert.alert('Unable to share', error instanceof Error ? error.message : 'Unknown error');
+    }
+  }, [note, entries]);
+
   if (!note) {
     return (
       <SafeAreaView style={styles.screen} edges={['bottom']}>
@@ -303,7 +319,25 @@ export default function NoteDetailScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <Stack.Screen options={{ title: note.title }} />
+      <Stack.Screen
+        options={{
+          title: note.title,
+          headerRight:
+            allNoteEntries.length > 0
+              ? () => (
+                  <Pressable
+                    onPress={() => void handleShareSummary()}
+                    hitSlop={8}
+                    style={({ pressed }) => [styles.headerShareButton, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Share note summary"
+                  >
+                    <Feather name="share" size={19} color={theme.ink} />
+                  </Pressable>
+                )
+              : undefined,
+        }}
+      />
       <FlatList
         data={filteredEntries}
         keyExtractor={(entry) => entry.id}
@@ -522,6 +556,9 @@ const makeStyles = (theme: MoneyThemeColors) =>
     headerStack: {
       gap: 14,
       marginBottom: 4,
+    },
+    headerShareButton: {
+      padding: 6,
     },
 
     /* Hero Summary Card */

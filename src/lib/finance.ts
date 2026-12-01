@@ -152,3 +152,46 @@ export function getSavedUpiIds(entries: MoneyEntry[]): string[] {
 
   return result;
 }
+
+export function formatNoteShareSummary(note: MoneyNote, entries: MoneyEntry[]): string {
+  const noteEntries = entries.filter(
+    (entry) => entry.noteId === note.id && entry.status !== 'CANCELLED',
+  );
+
+  if (noteEntries.length === 0) {
+    return `${note.title}\nNo items yet.`;
+  }
+
+  const summary = getNoteSummary(note, noteEntries);
+  const paidPercent = Math.min(100, Math.round(summary.paidPercent));
+  const lines = [
+    note.title,
+    `Total: ${formatCurrency(summary.totalPaise)} | Paid: ${formatCurrency(summary.paidPaise)} (${paidPercent}%) | Pending: ${formatCurrency(summary.pendingPaise)}`,
+  ];
+
+  const pendingEntries = sortEntries(
+    noteEntries.filter((entry) => entry.status === 'PENDING'),
+    'created',
+  );
+  const paidEntries = sortEntries(
+    noteEntries.filter((entry) => entry.status === 'PAID'),
+    'created',
+  );
+
+  if (pendingEntries.length > 0) {
+    lines.push('', 'Pending:');
+    for (const entry of pendingEntries) {
+      lines.push(`- ${entry.title}: ${formatCurrency(entry.amountPaise)}`);
+    }
+  }
+
+  if (paidEntries.length > 0) {
+    lines.push('', 'Paid:');
+    for (const entry of paidEntries) {
+      const refSuffix = entry.paymentReference ? ` (Ref: ${entry.paymentReference})` : '';
+      lines.push(`- ${entry.title}: ${formatCurrency(entry.amountPaise)}${refSuffix}`);
+    }
+  }
+
+  return lines.join('\n');
+}

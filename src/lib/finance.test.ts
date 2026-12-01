@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MoneyEntry, MoneyNote } from '@/types/finance';
-import { calculateDashboard, formatCurrency, getNoteSummary, getSavedUpiIds, toPaise } from './finance';
+import {
+  calculateDashboard,
+  formatCurrency,
+  formatNoteShareSummary,
+  getNoteSummary,
+  getSavedUpiIds,
+  toPaise,
+} from './finance';
 
 const note: MoneyNote = {
   id: 'note-1',
@@ -80,5 +87,33 @@ describe('finance helpers', () => {
     ];
 
     expect(getSavedUpiIds(upiEntries)).toEqual(['ALICE@okicici', 'bob@ybl']);
+  });
+
+  it('formats a readable shareable text summary for a note', () => {
+    const shareEntries: MoneyEntry[] = [
+      { ...entries[0], title: 'Electricity', amountPaise: 600000, status: 'PENDING' },
+      {
+        ...entries[1],
+        title: 'House Rent',
+        amountPaise: 1800000,
+        status: 'PAID',
+        paymentReference: 'UTR9988',
+      },
+      { ...entries[2], title: 'Skipped', amountPaise: 100000, status: 'CANCELLED' },
+    ];
+
+    expect(formatNoteShareSummary(note, shareEntries)).toBe(
+      [
+        'January Spends',
+        'Total: ₹24,000 | Paid: ₹18,000 (75%) | Pending: ₹6,000',
+        '',
+        'Pending:',
+        '- Electricity: ₹6,000',
+        '',
+        'Paid:',
+        '- House Rent: ₹18,000 (Ref: UTR9988)',
+      ].join('\n'),
+    );
+    expect(formatNoteShareSummary(note, [])).toBe('January Spends\nNo items yet.');
   });
 });
