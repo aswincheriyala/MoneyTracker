@@ -35,6 +35,7 @@ type SupabaseNote = {
   id: string;
   user_id: string;
   title: string;
+  budget_paise?: number | string | null;
   created_at: string;
   updated_at: string;
 };
@@ -53,11 +54,12 @@ type SupabaseEntry = {
   updated_at: string;
 };
 
-function noteToSupabase(note: MoneyNote) {
+function noteToSupabase(note: MoneyNote, includeBudget = true) {
   return {
     id: note.id,
     user_id: note.userId,
     title: note.title,
+    ...(includeBudget ? { budget_paise: note.budgetPaise ?? null } : {}),
     created_at: note.createdAt,
     updated_at: note.updatedAt,
   };
@@ -124,8 +126,18 @@ async function syncLocalData(userId: string, localData: LocalData): Promise<{ no
   }
 
   if (notesToUpsert.length > 0) {
-    const { error } = await supabase.from('money_notes').upsert(notesToUpsert.map(noteToSupabase));
-    if (error) throw error;
+    const { error } = await supabase
+      .from('money_notes')
+      .upsert(notesToUpsert.map((note) => noteToSupabase(note, true)));
+    if (error) {
+      const isMissingBudgetColumn =
+        error.code === 'PGRST204' || error.message?.includes('budget_paise');
+      if (!isMissingBudgetColumn) throw error;
+      const { error: fallbackError } = await supabase
+        .from('money_notes')
+        .upsert(notesToUpsert.map((note) => noteToSupabase(note, false)));
+      if (fallbackError) throw fallbackError;
+    }
   }
   if (entriesToUpsert.length > 0) {
     const { error } = await supabase
@@ -158,6 +170,7 @@ function mapSupabaseNote(note: SupabaseNote): MoneyNote {
     id: note.id,
     userId: note.user_id,
     title: note.title,
+    budgetPaise: note.budget_paise != null ? Number(note.budget_paise) : undefined,
     createdAt: note.created_at,
     updatedAt: note.updated_at,
   };
@@ -188,11 +201,11 @@ interface AppContextValue {
   initialSyncing: boolean;
   lastSyncedAt?: string;
   pendingChangeCount: number;
-  createNote: (title: string) => Promise<MoneyNote>;
-  updateNote: (noteId: string, title: string) => Promise<void>;
+  createNote: (title: string, budgetPaise?: number) => Promise<MoneyNote>;
+  updateNote: (noteId: string, title: string, budgetPaise?: number) => Promise<void>;
   deleteNote: (noteId: string) => Promise<void>;
   deleteNotes: (noteIds: string[]) => Promise<void>;
-  cloneNote: (noteId: string, title?: string) => Promise<MoneyNote>;
+  cloneNote: (noteId: string, title?: string, budgetPaise?: number) => Promise<MoneyNote>;
   createEntry: (entry: Omit<MoneyEntry, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => Promise<MoneyEntry>;
   updateEntry: (entryId: string, changes: Partial<MoneyEntry>) => Promise<void>;
   deleteEntry: (entryId: string) => Promise<void>;
@@ -490,7 +503,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void runBackgroundSync().finally(() => setInitialSyncing(false));
   }, [runBackgroundSync, user]);
 
-  const createNote = useCallback(async (title: string) => {
+  const createNote = useCallback(async (title: string, budgetPaise?: number) => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       throw new Error('Please provide a note title.');
@@ -499,7 +512,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Sign in to continue.');
     }
     const timestamp = new Date().toISOString();
-    const note: MoneyNote = { id: makeId(), userId: user.id, title: trimmedTitle, createdAt: timestamp, updatedAt: timestamp };
+    const normalizedBudget = budgetPaise && budgetPaise > 0 ? budgetPaise : undefined;
+    const note: MoneyNote = {
+      id: makeId(),
+      userId: user.id,
+      title: trimmedTitle,
+      budgetPaise: normalizedBudget,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
     const current = dataRef.current;
     await saveLocalData({
       ...current,
@@ -509,7 +530,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return note;
   }, [saveLocalData, user]);
 
-  const updateNote = useCallback(async (noteId: string, title: string) => {
+  const updateNote = useCallback(async (noteId: string, title: string, budgetPaise?: number) => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       throw new Error('Note title cannot be empty.');
@@ -520,7 +541,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const current = dataRef.current;
     const existing = current.notes.find((note) => note.id === noteId);
     if (!existing) throw new Error('Note not found.');
-    const note = { ...existing, title: trimmedTitle, updatedAt: new Date().toISOString() };
+    const normalizedBudget = budgetPaise && budgetPaise > 0 ? budgetPaise : undefined;
+    const note: MoneyNote = {
+      ...existing,
+      title: trimmedTitle,
+      budgetPaise: normalizedBudget,
+      updatedAt: new Date().toISOString(),
+    };
     await saveLocalData({
       ...current,
       notes: current.notes.map((item) => item.id === noteId ? note : item),
@@ -553,7 +580,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await deleteNotes([noteId]);
   }, [deleteNotes]);
 
-  const cloneNote = useCallback(async (noteId: string, title?: string) => {
+  const cloneNote = useCallback(async (noteId: string, title?: string, budgetPaise?: number) => {
     const current = dataRef.current;
     const original = current.notes.find((note) => note.id === noteId);
     if (!original) {
@@ -564,8 +591,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Sign in to continue.');
     }
     const timestamp = new Date().toISOString();
+    const normalizedBudget = budgetPaise && budgetPaise > 0 ? budgetPaise : undefined;
     const newNote: MoneyNote = {
-      id: makeId(), userId: user.id, title: title?.trim() || `${original.title}`, createdAt: timestamp, updatedAt: timestamp,
+      id: makeId(),
+      userId: user.id,
+      title: title?.trim() || `${original.title}`,
+      budgetPaise: normalizedBudget,
+      createdAt: timestamp,
+      updatedAt: timestamp,
     };
     const clonedEntries = current.entries.filter((entry) => entry.noteId === noteId).map((entry): MoneyEntry => ({
       ...entry,

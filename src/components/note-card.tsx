@@ -156,7 +156,9 @@ export function NoteCard({
 
       {/* Financial summary */}
       <View style={styles.totalSection}>
-        <Text style={styles.totalLabel}>TOTAL AMOUNT</Text>
+        <Text style={styles.totalLabel}>
+          {summary.budgetPaise !== undefined ? 'PLANNED AMOUNT' : 'TOTAL AMOUNT'}
+        </Text>
 
         <Text
           style={styles.total}
@@ -165,6 +167,31 @@ export function NoteCard({
         >
           {formatCurrency(summary.totalPaise)}
         </Text>
+
+        {summary.budgetPaise !== undefined && summary.unallocatedPaise !== undefined && (
+          <View style={styles.budgetRow}>
+            <Text style={styles.budgetInText}>
+              In: {formatCurrency(summary.budgetPaise)}
+            </Text>
+            <View
+              style={[
+                styles.budgetBadge,
+                summary.unallocatedPaise < 0 && styles.budgetBadgeOver,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.budgetBadgeText,
+                  summary.unallocatedPaise < 0 && styles.budgetBadgeTextOver,
+                ]}
+              >
+                {summary.unallocatedPaise < 0
+                  ? `Over by ${formatCurrency(Math.abs(summary.unallocatedPaise))}`
+                  : `${formatCurrency(summary.unallocatedPaise)} left`}
+              </Text>
+            </View>
+          </View>
+        )}
       </View>
 
       {/* Paid and Pending */}
@@ -350,6 +377,40 @@ const makeStyles = (theme: MoneyThemeColors) =>
       color: theme.ink,
       letterSpacing: -1,
       fontVariant: ['tabular-nums'],
+    },
+    budgetRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      marginTop: 8,
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: theme.line,
+    },
+    budgetInText: {
+      color: theme.muted,
+      fontSize: 12,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+    },
+    budgetBadge: {
+      backgroundColor: theme.surfaceSoft,
+      borderRadius: 10,
+      paddingHorizontal: 9,
+      paddingVertical: 3,
+    },
+    budgetBadgeOver: {
+      backgroundColor: theme.dangerSoft,
+    },
+    budgetBadgeText: {
+      color: theme.pine,
+      fontSize: 11,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    budgetBadgeTextOver: {
+      color: theme.danger,
     },
 
     // Payment details

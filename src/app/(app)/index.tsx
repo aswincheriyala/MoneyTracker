@@ -3,7 +3,7 @@ import { NoteCard } from '@/components/note-card';
 import { SyncLoader } from '@/components/sync-loader';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
-import { formatCurrency, getNoteSummary } from '@/lib/finance';
+import { formatCurrency, getNoteSummary, toPaise } from '@/lib/finance';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -39,6 +39,7 @@ export default function HomeScreen() {
 
   const [query, setQuery] = useState('');
   const [draftTitle, setDraftTitle] = useState('');
+  const [draftBudget, setDraftBudget] = useState('');
   const [isComposerOpen, setComposerOpen] = useState(false);
   const [isSubmittingNote, setSubmittingNote] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -48,6 +49,7 @@ export default function HomeScreen() {
   const [isBackupBannerDismissed, setBackupBannerDismissed] = useState(false);
   const [isLinkingGoogle, setLinkingGoogle] = useState(false);
   const titleInputRef = useRef<TextInput>(null);
+  const budgetInputRef = useRef<TextInput>(null);
   const searchInputRef = useRef<TextInput>(null);
 
   const selectionMode = selectedNoteIds.size > 0;
@@ -91,26 +93,39 @@ export default function HomeScreen() {
     }
   }, [isLinkingGoogle, signIn]);
 
-  const openComposer = useCallback((noteId?: string, title?: string, sourceNoteId?: string) => {
-    searchInputRef.current?.blur();
-    setEditingNoteId(noteId ?? null);
-    setCloningNoteId(sourceNoteId ?? null);
-    setDraftTitle(title ?? '');
-    setComposerOpen(true);
-  }, []);
+  const openComposer = useCallback(
+    (noteId?: string, title?: string, sourceNoteId?: string, budgetPaise?: number) => {
+      searchInputRef.current?.blur();
+      setEditingNoteId(noteId ?? null);
+      setCloningNoteId(sourceNoteId ?? null);
+      setDraftTitle(title ?? '');
+      setDraftBudget(
+        budgetPaise && budgetPaise > 0
+          ? budgetPaise % 100 === 0
+            ? String(budgetPaise / 100)
+            : (budgetPaise / 100).toFixed(2)
+          : '',
+      );
+      setComposerOpen(true);
+    },
+    [],
+  );
 
   const handleCreateNote = useCallback(() => openComposer(), [openComposer]);
 
   const handleEditNote = useCallback(
-    (noteId: string, title: string) => openComposer(noteId, title),
-    [openComposer],
+    (noteId: string, title: string) => {
+      const targetNote = notes.find((note) => note.id === noteId);
+      openComposer(noteId, title, undefined, targetNote?.budgetPaise);
+    },
+    [notes, openComposer],
   );
 
   const handleCloneNote = useCallback(
     (noteId: string) => {
       const sourceNote = notes.find((note) => note.id === noteId);
       if (!sourceNote) return;
-      openComposer(undefined, `${sourceNote.title}`, sourceNote.id);
+      openComposer(undefined, `${sourceNote.title}`, sourceNote.id, sourceNote.budgetPaise);
     },
     [notes, openComposer],
   );
@@ -118,9 +133,11 @@ export default function HomeScreen() {
   const closeComposer = useCallback(() => {
     if (isSubmittingNote) return;
     titleInputRef.current?.blur();
+    budgetInputRef.current?.blur();
     searchInputRef.current?.blur();
     Keyboard.dismiss();
     setDraftTitle('');
+    setDraftBudget('');
     setEditingNoteId(null);
     setCloningNoteId(null);
     setComposerOpen(false);
@@ -134,26 +151,36 @@ export default function HomeScreen() {
       return;
     }
 
+    const parsedBudget = draftBudget.trim() ? toPaise(draftBudget) : undefined;
+    if (draftBudget.trim() && (!parsedBudget || parsedBudget <= 0)) {
+      Alert.alert('Invalid amount', 'Amount in must be greater than ₹0.');
+      return;
+    }
+
     setSubmittingNote(true);
     try {
       if (editingNoteId) {
-        await updateNote(editingNoteId, cleaned);
+        await updateNote(editingNoteId, cleaned, parsedBudget);
         titleInputRef.current?.blur();
+        budgetInputRef.current?.blur();
         Keyboard.dismiss();
         setComposerOpen(false);
       } else if (cloningNoteId) {
-        await cloneNote(cloningNoteId, cleaned);
+        await cloneNote(cloningNoteId, cleaned, parsedBudget);
         titleInputRef.current?.blur();
+        budgetInputRef.current?.blur();
         Keyboard.dismiss();
         setComposerOpen(false);
       } else {
-        const note = await createNote(cleaned);
+        const note = await createNote(cleaned, parsedBudget);
         titleInputRef.current?.blur();
+        budgetInputRef.current?.blur();
         Keyboard.dismiss();
         setComposerOpen(false);
         router.push({ pathname: '/(app)/notes/[id]', params: { id: note.id } });
       }
       setDraftTitle('');
+      setDraftBudget('');
       setEditingNoteId(null);
       setCloningNoteId(null);
     } catch (error) {
@@ -161,7 +188,16 @@ export default function HomeScreen() {
     } finally {
       setSubmittingNote(false);
     }
-  }, [isSubmittingNote, draftTitle, editingNoteId, cloningNoteId, updateNote, cloneNote, createNote]);
+  }, [
+    isSubmittingNote,
+    draftTitle,
+    draftBudget,
+    editingNoteId,
+    cloningNoteId,
+    updateNote,
+    cloneNote,
+    createNote,
+  ]);
 
   const handleDeleteNote = useCallback(
     (noteId: string) => {
@@ -484,11 +520,14 @@ export default function HomeScreen() {
       <NoteComposer
         visible={isComposerOpen}
         title={draftTitle}
+        budget={draftBudget}
         isEditing={Boolean(editingNoteId)}
         isCloning={Boolean(cloningNoteId)}
         isSubmitting={isSubmittingNote}
         inputRef={titleInputRef}
+        budgetInputRef={budgetInputRef}
         onChangeTitle={setDraftTitle}
+        onChangeBudget={setDraftBudget}
         onClose={closeComposer}
         onSubmit={submitNote}
       />
@@ -499,11 +538,14 @@ export default function HomeScreen() {
 type NoteComposerProps = {
   visible: boolean;
   title: string;
+  budget: string;
   isEditing: boolean;
   isCloning: boolean;
   isSubmitting: boolean;
   inputRef: React.RefObject<TextInput | null>;
+  budgetInputRef: React.RefObject<TextInput | null>;
   onChangeTitle: (value: string) => void;
+  onChangeBudget: (value: string) => void;
   onClose: () => void;
   onSubmit: () => void;
 };
@@ -511,11 +553,14 @@ type NoteComposerProps = {
 function NoteComposer({
   visible,
   title,
+  budget,
   isEditing,
   isCloning,
   isSubmitting,
   inputRef,
+  budgetInputRef,
   onChangeTitle,
+  onChangeBudget,
   onClose,
   onSubmit,
 }: NoteComposerProps) {
@@ -525,13 +570,14 @@ function NoteComposer({
   useEffect(() => {
     if (!visible) {
       inputRef.current?.blur();
+      budgetInputRef.current?.blur();
       return;
     }
     const focusTimer = setTimeout(() => inputRef.current?.focus(), 120);
     return () => clearTimeout(focusTimer);
-  }, [visible, inputRef]);
+  }, [visible, inputRef, budgetInputRef]);
 
-  const modalHeading = isEditing ? 'Rename note' : isCloning ? 'Duplicate note' : 'New note';
+  const modalHeading = isEditing ? 'Edit note' : isCloning ? 'Duplicate note' : 'New note';
   const submitLabel = isEditing ? 'Save' : isCloning ? 'Create copy' : 'Create';
 
   return (
@@ -539,24 +585,58 @@ function NoteComposer({
       <Text style={styles.modalTitle}>{modalHeading}</Text>
       <Text style={styles.modalSubtitle}>
         {isEditing
-          ? 'Update the title for this note.'
+          ? 'Update the name or starting amount for this note.'
           : isCloning
             ? 'All entries from the original note will be copied.'
-            : 'Give your ledger or expense group a clear name.'}
+            : 'Name your note and optionally set a starting lump sum.'}
       </Text>
 
-      <TextInput
-        key="note-composer-title-input"
-        ref={inputRef}
-        value={title}
-        onChangeText={onChangeTitle}
-        placeholder="e.g. Monthly Groceries, Goa Trip…"
-        placeholderTextColor={theme.quiet}
-        style={styles.modalInput}
-        returnKeyType="done"
-        onSubmitEditing={onSubmit}
-        editable={visible && !isSubmitting}
-      />
+      <View style={styles.modalFieldGroup}>
+        <Text style={styles.modalFieldLabel}>NOTE NAME</Text>
+        <TextInput
+          key="note-composer-title-input"
+          ref={inputRef}
+          value={title}
+          onChangeText={onChangeTitle}
+          placeholder="e.g. Monthly Groceries, Goa Trip…"
+          placeholderTextColor={theme.quiet}
+          style={styles.modalInput}
+          returnKeyType="next"
+          onSubmitEditing={() => budgetInputRef.current?.focus()}
+          editable={visible && !isSubmitting}
+        />
+      </View>
+
+      <View style={styles.modalFieldGroup}>
+        <Text style={styles.modalFieldLabel}>AMOUNT IN / BUDGET (OPTIONAL)</Text>
+        <View style={styles.modalBudgetRow}>
+          <Text style={styles.modalCurrency}>₹</Text>
+          <TextInput
+            key="note-composer-budget-input"
+            ref={budgetInputRef}
+            value={budget}
+            onChangeText={onChangeBudget}
+            placeholder="e.g. 50000"
+            keyboardType="decimal-pad"
+            placeholderTextColor={theme.quiet}
+            style={styles.modalBudgetInput}
+            returnKeyType="done"
+            onSubmitEditing={onSubmit}
+            editable={visible && !isSubmitting}
+          />
+          {budget.length > 0 && !isSubmitting && (
+            <Pressable
+              onPress={() => onChangeBudget('')}
+              hitSlop={6}
+              style={styles.modalClearButton}
+              accessibilityRole="button"
+              accessibilityLabel="Clear budget"
+            >
+              <Feather name="x" size={14} color={theme.muted} />
+            </Pressable>
+          )}
+        </View>
+      </View>
 
       <View style={styles.modalActions}>
         <Pressable
@@ -942,6 +1022,17 @@ const makeStyles = (theme: MoneyThemeColors) =>
       marginTop: 4,
       marginBottom: 14,
     },
+    modalFieldGroup: {
+      gap: 6,
+      marginBottom: 12,
+    },
+    modalFieldLabel: {
+      color: theme.muted,
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 0.8,
+      marginLeft: 2,
+    },
     modalInput: {
       borderWidth: 1,
       borderColor: theme.line,
@@ -952,11 +1043,36 @@ const makeStyles = (theme: MoneyThemeColors) =>
       fontSize: 15,
       color: theme.ink,
     },
+    modalBudgetRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: theme.line,
+      backgroundColor: theme.canvas,
+      borderRadius: 13,
+      paddingHorizontal: 14,
+    },
+    modalCurrency: {
+      color: theme.pine,
+      fontSize: 17,
+      fontWeight: '800',
+      marginRight: 6,
+    },
+    modalBudgetInput: {
+      flex: 1,
+      paddingVertical: 12,
+      fontSize: 16,
+      fontWeight: '700',
+      color: theme.ink,
+    },
+    modalClearButton: {
+      padding: 6,
+    },
     modalActions: {
       flexDirection: 'row',
       justifyContent: 'flex-end',
       gap: 10,
-      marginTop: 16,
+      marginTop: 6,
     },
     modalSecondary: {
       borderRadius: 12,

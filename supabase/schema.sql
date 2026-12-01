@@ -12,6 +12,7 @@ create table if not exists public.money_notes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   title text not null,
+  budget_paise bigint check (budget_paise is null or budget_paise > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

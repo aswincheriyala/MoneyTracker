@@ -66,12 +66,17 @@ export function getNoteSummary(note: MoneyNote, entries: MoneyEntry[]): NoteSumm
     .filter((entry) => entry.status === 'PENDING')
     .reduce((sum, entry) => sum + entry.amountPaise, 0);
 
+  const budgetPaise = note.budgetPaise && note.budgetPaise > 0 ? note.budgetPaise : undefined;
+
   return {
     totalPaise,
     paidPaise,
     pendingPaise,
     entryCount: noteEntries.length,
     paidPercent: totalPaise === 0 ? 0 : (paidPaise / totalPaise) * 100,
+    budgetPaise,
+    unallocatedPaise: budgetPaise !== undefined ? budgetPaise - totalPaise : undefined,
+    remainingToSpendPaise: budgetPaise !== undefined ? budgetPaise - paidPaise : undefined,
   };
 }
 
@@ -157,17 +162,33 @@ export function formatNoteShareSummary(note: MoneyNote, entries: MoneyEntry[]): 
   const noteEntries = entries.filter(
     (entry) => entry.noteId === note.id && entry.status !== 'CANCELLED',
   );
+  const hasBudget = Boolean(note.budgetPaise && note.budgetPaise > 0);
 
-  if (noteEntries.length === 0) {
+  if (noteEntries.length === 0 && !hasBudget) {
     return `${note.title}\nNo items yet.`;
   }
 
   const summary = getNoteSummary(note, noteEntries);
   const paidPercent = Math.min(100, Math.round(summary.paidPercent));
-  const lines = [
-    note.title,
-    `Total: ${formatCurrency(summary.totalPaise)} | Paid: ${formatCurrency(summary.paidPaise)} (${paidPercent}%) | Pending: ${formatCurrency(summary.pendingPaise)}`,
-  ];
+  const lines = [note.title];
+
+  if (summary.budgetPaise !== undefined && summary.unallocatedPaise !== undefined) {
+    const balanceLabel =
+      summary.unallocatedPaise < 0
+        ? `Over by: ${formatCurrency(Math.abs(summary.unallocatedPaise))}`
+        : `Left: ${formatCurrency(summary.unallocatedPaise)}`;
+    lines.push(
+      `Amount in: ${formatCurrency(summary.budgetPaise)} | Planned: ${formatCurrency(summary.totalPaise)} | ${balanceLabel}`,
+    );
+  }
+
+  if (noteEntries.length > 0) {
+    lines.push(
+      `Total: ${formatCurrency(summary.totalPaise)} | Paid: ${formatCurrency(summary.paidPaise)} (${paidPercent}%) | Pending: ${formatCurrency(summary.pendingPaise)}`,
+    );
+  } else {
+    lines.push('No items yet.');
+  }
 
   const pendingEntries = sortEntries(
     noteEntries.filter((entry) => entry.status === 'PENDING'),

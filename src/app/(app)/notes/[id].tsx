@@ -348,13 +348,15 @@ export default function NoteDetailScreen() {
         renderItem={renderEntry}
         ListHeaderComponent={
           <View style={styles.headerStack}>
-            {allNoteEntries.length > 0 && (
+            {(allNoteEntries.length > 0 || summary?.budgetPaise !== undefined) && (
               <>
                 {/* Hero Ledger Summary Card */}
                 <View style={styles.heroCard}>
                   <View style={styles.heroTopRow}>
                     <View>
-                      <Text style={styles.heroEyebrow}>TOTAL TRACKED</Text>
+                      <Text style={styles.heroEyebrow}>
+                        {summary?.budgetPaise !== undefined ? 'PLANNED OUT' : 'TOTAL TRACKED'}
+                      </Text>
                       <Text style={styles.heroTotal} numberOfLines={1} adjustsFontSizeToFit>
                         {formatCurrency(summary?.totalPaise ?? 0)}
                       </Text>
@@ -388,10 +390,38 @@ export default function NoteDetailScreen() {
                       </Text>
                     </View>
                   </View>
+
+                  {summary?.budgetPaise !== undefined && summary.unallocatedPaise !== undefined && (
+                    <View style={styles.heroBudgetStrip}>
+                      <View>
+                        <Text style={styles.heroMetricLabel}>AMOUNT IN</Text>
+                        <Text style={styles.heroBudgetValue}>
+                          {formatCurrency(summary.budgetPaise)}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.heroBudgetPill,
+                          summary.unallocatedPaise < 0 && styles.heroBudgetPillOver,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.heroBudgetPillText,
+                            summary.unallocatedPaise < 0 && styles.heroBudgetPillTextOver,
+                          ]}
+                        >
+                          {summary.unallocatedPaise < 0
+                            ? `Over by ${formatCurrency(Math.abs(summary.unallocatedPaise))}`
+                            : `${formatCurrency(summary.unallocatedPaise)} left`}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
                 </View>
 
                 {/* Status Filter Bar vs Selection Toolbar */}
-                {selectionMode ? (
+                {allNoteEntries.length > 0 && (selectionMode ? (
                   <View style={styles.selectionCard}>
                     <View style={styles.selectionHeaderRow}>
                       <View style={styles.selectionLeftGroup}>
@@ -486,7 +516,7 @@ export default function NoteDetailScreen() {
                       );
                     })}
                   </View>
-                )}
+                ))}
               </>
             )}
           </View>
@@ -652,6 +682,40 @@ const makeStyles = (theme: MoneyThemeColors) =>
       fontWeight: '800',
       fontVariant: ['tabular-nums'],
       marginTop: 2,
+    },
+    heroBudgetStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: 'rgba(255,255,255,0.18)',
+      gap: 10,
+    },
+    heroBudgetValue: {
+      color: theme.surface,
+      fontSize: 14,
+      fontWeight: '800',
+      fontVariant: ['tabular-nums'],
+      marginTop: 2,
+    },
+    heroBudgetPill: {
+      backgroundColor: 'rgba(255,255,255,0.18)',
+      borderRadius: 12,
+      paddingHorizontal: 11,
+      paddingVertical: 5,
+    },
+    heroBudgetPillOver: {
+      backgroundColor: theme.dangerSoft,
+    },
+    heroBudgetPillText: {
+      color: theme.sand,
+      fontSize: 12,
+      fontWeight: '800',
+      fontVariant: ['tabular-nums'],
+    },
+    heroBudgetPillTextOver: {
+      color: theme.danger,
     },
 
     /* Filter Pills */

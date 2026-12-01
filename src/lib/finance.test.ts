@@ -116,4 +116,20 @@ describe('finance helpers', () => {
     );
     expect(formatNoteShareSummary(note, [])).toBe('January Spends\nNo items yet.');
   });
+
+  it('calculates allocated vs unallocated and over-budget amounts when budgetPaise is set', () => {
+    const budgetedNote: MoneyNote = { ...note, budgetPaise: 5000000 }; // ₹50,000
+    const summary = getNoteSummary(budgetedNote, entries); // ₹12,000 active (₹10,000 paid, ₹2,000 pending)
+
+    expect(summary.budgetPaise).toBe(5000000);
+    expect(summary.unallocatedPaise).toBe(3800000); // ₹38,000 left
+    expect(summary.remainingToSpendPaise).toBe(4000000); // ₹40,000 cash left
+
+    const overBudgetNote: MoneyNote = { ...note, budgetPaise: 1000000 }; // ₹10,000
+    const overSummary = getNoteSummary(overBudgetNote, entries);
+    expect(overSummary.unallocatedPaise).toBe(-200000); // -₹2,000 over
+    expect(formatNoteShareSummary(budgetedNote, entries)).toContain(
+      'Amount in: ₹50,000 | Planned: ₹12,000 | Left: ₹38,000',
+    );
+  });
 });

@@ -13,6 +13,7 @@ export interface MoneyNote {
   id: string;
   userId: string;
   title: string;
+  budgetPaise?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -37,6 +38,9 @@ export interface NoteSummary {
   pendingPaise: number;
   entryCount: number;
   paidPercent: number;
+  budgetPaise?: number;
+  unallocatedPaise?: number;
+  remainingToSpendPaise?: number;
 }
 
 export interface DashboardSummary {
