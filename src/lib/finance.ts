@@ -1,4 +1,12 @@
-import { DashboardSummary, EntryStatus, MoneyEntry, MoneyNote, NoteSummary, SortOption } from '@/types/finance';
+import {
+  DashboardSummary,
+  EntryStatus,
+  MoneyEntry,
+  MoneyNote,
+  NoteSummary,
+  SavedUpiContact,
+  SortOption,
+} from '@/types/finance';
 import type { MoneyThemeColors } from '../constants/money-theme';
 
 export function createId(prefix = 'id'): string {
@@ -139,12 +147,15 @@ export function safeDateLabel(date?: string): string {
   return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-export function getSavedUpiIds(entries: MoneyEntry[]): string[] {
+export function getSavedUpiContacts(
+  entries: MoneyEntry[],
+  customLabels: Record<string, string> = {},
+): SavedUpiContact[] {
   const sorted = [...entries].sort(
     (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0),
   );
   const seen = new Set<string>();
-  const result: string[] = [];
+  const result: SavedUpiContact[] = [];
 
   for (const entry of sorted) {
     const trimmed = entry.recipientUpiId?.trim();
@@ -152,10 +163,20 @@ export function getSavedUpiIds(entries: MoneyEntry[]): string[] {
     const key = trimmed.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    result.push(trimmed);
+
+    const customLabel = customLabels[key]?.trim();
+    result.push({
+      upiId: trimmed,
+      label: customLabel || undefined,
+      hasCustomLabel: Boolean(customLabel),
+    });
   }
 
   return result;
+}
+
+export function getSavedUpiIds(entries: MoneyEntry[]): string[] {
+  return getSavedUpiContacts(entries).map((contact) => contact.upiId);
 }
 
 export function formatNoteShareSummary(note: MoneyNote, entries: MoneyEntry[]): string {

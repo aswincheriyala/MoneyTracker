@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 interface EntryItemProps {
   entry: MoneyEntry;
+  upiLabel?: string;
   onEdit: () => void;
   onDelete: () => void;
   onClone: () => void;
@@ -28,6 +29,7 @@ function formatPaidDate(iso?: string): string | null {
 
 export function EntryItem({
   entry,
+  upiLabel,
   onEdit,
   onDelete,
   onClone,
@@ -96,7 +98,7 @@ export function EntryItem({
             <View style={styles.metaChip}>
               <Feather name="at-sign" size={11} color={theme.muted} />
               <Text style={styles.metaText} numberOfLines={1}>
-                {entry.recipientUpiId}
+                {upiLabel ? `${upiLabel} · ${entry.recipientUpiId}` : entry.recipientUpiId}
               </Text>
             </View>
           ) : null}

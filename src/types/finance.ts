@@ -49,3 +49,9 @@ export interface DashboardSummary {
   pendingPaise: number;
   paidPercent: number;
 }
+
+export interface SavedUpiContact {
+  upiId: string;
+  label?: string;
+  hasCustomLabel: boolean;
+}

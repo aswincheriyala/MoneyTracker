@@ -1,6 +1,6 @@
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
-import { getSavedUpiIds, toPaise } from '@/lib/finance';
+import { getSavedUpiContacts, toPaise } from '@/lib/finance';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,7 +38,7 @@ export default function EntryFormScreen() {
   }>();
 
   const formMode: FormMode = mode === 'edit' ? 'edit' : mode === 'clone' ? 'clone' : 'create';
-  const { notes, entries, createEntry, updateEntry } = useAppData();
+  const { notes, entries, upiLabels, setUpiLabel, createEntry, updateEntry } = useAppData();
 
   const note = useMemo(() => notes.find((item) => item.id === noteId), [notes, noteId]);
   const sourceEntry = useMemo(
@@ -54,6 +54,8 @@ export default function EntryFormScreen() {
   const [titleError, setTitleError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
   const [showAllUpis, setShowAllUpis] = useState(false);
+  const [editingUpiKey, setEditingUpiKey] = useState<string | null>(null);
+  const [draftUpiLabel, setDraftUpiLabel] = useState('');
   const [isSubmitting, setSubmitting] = useState(false);
 
   const initializedEntryRef = useRef<string | null>(sourceEntry?.id ?? null);
@@ -75,30 +77,58 @@ export default function EntryFormScreen() {
     return () => clearTimeout(timer);
   }, [formMode]);
 
-  const savedUpiIds = useMemo(() => getSavedUpiIds(entries), [entries]);
+  const savedUpiContacts = useMemo(
+    () => getSavedUpiContacts(entries, upiLabels),
+    [entries, upiLabels],
+  );
 
   const trimmedUpiQuery = recipientUpiId.trim().toLowerCase();
   const isExactUpiMatch = useMemo(
-    () => savedUpiIds.some((upi) => upi.toLowerCase() === trimmedUpiQuery),
-    [savedUpiIds, trimmedUpiQuery],
+    () => savedUpiContacts.some((contact) => contact.upiId.toLowerCase() === trimmedUpiQuery),
+    [savedUpiContacts, trimmedUpiQuery],
   );
 
-  const matchingUpiIds = useMemo(() => {
-    if (!trimmedUpiQuery || isExactUpiMatch) return savedUpiIds;
-    return savedUpiIds.filter((upi) => upi.toLowerCase().includes(trimmedUpiQuery));
-  }, [savedUpiIds, trimmedUpiQuery, isExactUpiMatch]);
+  const matchingUpiContacts = useMemo(() => {
+    if (!trimmedUpiQuery || isExactUpiMatch) return savedUpiContacts;
+    return savedUpiContacts.filter(
+      (contact) =>
+        contact.upiId.toLowerCase().includes(trimmedUpiQuery) ||
+        Boolean(contact.label && contact.label.toLowerCase().includes(trimmedUpiQuery)),
+    );
+  }, [savedUpiContacts, trimmedUpiQuery, isExactUpiMatch]);
 
-  const visibleUpiIds = useMemo(() => {
+  const visibleUpiContacts = useMemo(() => {
     if (showAllUpis || (trimmedUpiQuery && !isExactUpiMatch)) {
-      return matchingUpiIds;
+      return matchingUpiContacts;
     }
-    return matchingUpiIds.slice(0, COLLAPSED_UPI_LIMIT);
-  }, [matchingUpiIds, showAllUpis, trimmedUpiQuery, isExactUpiMatch]);
+    return matchingUpiContacts.slice(0, COLLAPSED_UPI_LIMIT);
+  }, [matchingUpiContacts, showAllUpis, trimmedUpiQuery, isExactUpiMatch]);
 
   const hasHiddenUpis =
     !showAllUpis &&
     (!trimmedUpiQuery || isExactUpiMatch) &&
-    matchingUpiIds.length > COLLAPSED_UPI_LIMIT;
+    matchingUpiContacts.length > COLLAPSED_UPI_LIMIT;
+
+  const startEditingUpiLabel = useCallback(
+    (upiId: string, currentLabel?: string) => {
+      setEditingUpiKey(upiId.toLowerCase());
+      setDraftUpiLabel(currentLabel ?? '');
+    },
+    [],
+  );
+
+  const saveUpiNickname = useCallback(
+    async (upiId: string) => {
+      try {
+        await setUpiLabel(upiId, draftUpiLabel);
+        setEditingUpiKey(null);
+        setDraftUpiLabel('');
+      } catch (error) {
+        Alert.alert('Unable to save nickname', error instanceof Error ? error.message : 'Unknown error');
+      }
+    },
+    [draftUpiLabel, setUpiLabel],
+  );
 
   const handleClose = useCallback(() => {
     if (isSubmitting) return;
@@ -345,7 +375,7 @@ export default function EntryFormScreen() {
               )}
             </View>
 
-            {savedUpiIds.length > 0 ? (
+            {savedUpiContacts.length > 0 ? (
               <View style={styles.savedUpiSection}>
                 <View style={styles.savedUpiHeader}>
                   <Text style={styles.savedUpiHeading}>
@@ -353,18 +383,67 @@ export default function EntryFormScreen() {
                   </Text>
                   {hasHiddenUpis && (
                     <Pressable onPress={() => setShowAllUpis(true)} hitSlop={6}>
-                      <Text style={styles.showAllLink}>Show all ({matchingUpiIds.length})</Text>
+                      <Text style={styles.showAllLink}>Show all ({matchingUpiContacts.length})</Text>
                     </Pressable>
                   )}
                 </View>
 
-                {visibleUpiIds.length > 0 ? (
+                {visibleUpiContacts.length > 0 ? (
                   <View style={styles.savedUpiCard}>
-                    {visibleUpiIds.map((upi, index) => {
-                      const isSelected = upi.toLowerCase() === trimmedUpiQuery;
+                    {visibleUpiContacts.map((contact, index) => {
+                      const upiKey = contact.upiId.toLowerCase();
+                      const isSelected = upiKey === trimmedUpiQuery;
+                      const isEditingThis = editingUpiKey === upiKey;
+
+                      if (isEditingThis) {
+                        return (
+                          <View
+                            key={contact.upiId}
+                            style={[styles.upiEditRow, index > 0 && styles.upiRowBorder]}
+                          >
+                            <View style={styles.upiEditCopy}>
+                              <Text style={styles.upiEditHandle} numberOfLines={1}>
+                                {contact.upiId}
+                              </Text>
+                              <TextInput
+                                value={draftUpiLabel}
+                                onChangeText={setDraftUpiLabel}
+                                placeholder="Nickname (e.g. Ravi · Landlord)"
+                                placeholderTextColor={theme.quiet}
+                                style={styles.upiEditInput}
+                                autoFocus
+                                returnKeyType="done"
+                                onSubmitEditing={() => void saveUpiNickname(contact.upiId)}
+                              />
+                            </View>
+                            <Pressable
+                              style={styles.upiActionIcon}
+                              onPress={() => {
+                                setEditingUpiKey(null);
+                                setDraftUpiLabel('');
+                              }}
+                              hitSlop={6}
+                              accessibilityRole="button"
+                              accessibilityLabel="Cancel nickname edit"
+                            >
+                              <Feather name="x" size={15} color={theme.muted} />
+                            </Pressable>
+                            <Pressable
+                              style={styles.upiSaveIcon}
+                              onPress={() => void saveUpiNickname(contact.upiId)}
+                              hitSlop={6}
+                              accessibilityRole="button"
+                              accessibilityLabel="Save nickname"
+                            >
+                              <Feather name="check" size={15} color={theme.surface} />
+                            </Pressable>
+                          </View>
+                        );
+                      }
+
                       return (
                         <Pressable
-                          key={upi}
+                          key={contact.upiId}
                           style={({ pressed }) => [
                             styles.upiRow,
                             index > 0 && styles.upiRowBorder,
@@ -372,7 +451,7 @@ export default function EntryFormScreen() {
                             pressed && styles.pressed,
                           ]}
                           onPress={() => {
-                            setRecipientUpiId(upi);
+                            setRecipientUpiId(contact.upiId);
                             upiInputRef.current?.blur();
                           }}
                           disabled={isSubmitting}
@@ -386,12 +465,43 @@ export default function EntryFormScreen() {
                               color={isSelected ? theme.surface : theme.pine}
                             />
                           </View>
-                          <Text
-                            style={[styles.upiRowText, isSelected && styles.upiRowTextSelected]}
-                            numberOfLines={1}
+                          <View style={styles.upiRowCopy}>
+                            {contact.label ? (
+                              <>
+                                <Text
+                                  style={[styles.upiRowText, isSelected && styles.upiRowTextSelected]}
+                                  numberOfLines={1}
+                                >
+                                  {contact.label}
+                                </Text>
+                                <Text style={styles.upiRowHandle} numberOfLines={1}>
+                                  {contact.upiId}
+                                </Text>
+                              </>
+                            ) : (
+                              <Text
+                                style={[styles.upiRowText, isSelected && styles.upiRowTextSelected]}
+                                numberOfLines={1}
+                              >
+                                {contact.upiId}
+                              </Text>
+                            )}
+                          </View>
+                          <Pressable
+                            style={styles.upiActionIcon}
+                            onPress={(event) => {
+                              event.stopPropagation();
+                              startEditingUpiLabel(
+                                contact.upiId,
+                                contact.hasCustomLabel ? contact.label : undefined,
+                              );
+                            }}
+                            hitSlop={6}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Edit nickname for ${contact.upiId}`}
                           >
-                            {upi}
-                          </Text>
+                            <Feather name="edit-2" size={13} color={theme.muted} />
+                          </Pressable>
                           {!isSelected && <Text style={styles.useLabel}>Use</Text>}
                         </Pressable>
                       );
@@ -667,15 +777,66 @@ const makeStyles = (theme: MoneyThemeColors) =>
     upiBadgeIconSelected: {
       backgroundColor: theme.pine,
     },
-    upiRowText: {
+    upiRowCopy: {
       flex: 1,
+      minWidth: 0,
+      gap: 1,
+    },
+    upiRowText: {
       color: theme.ink,
       fontSize: 14,
-      fontWeight: '600',
+      fontWeight: '700',
     },
     upiRowTextSelected: {
       color: theme.pine,
-      fontWeight: '700',
+    },
+    upiRowHandle: {
+      color: theme.muted,
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    upiActionIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: 9,
+      backgroundColor: theme.surfaceSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    upiEditRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      gap: 8,
+      backgroundColor: theme.surfaceSoft,
+    },
+    upiEditCopy: {
+      flex: 1,
+      gap: 4,
+    },
+    upiEditHandle: {
+      color: theme.muted,
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    upiEditInput: {
+      backgroundColor: theme.surface,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: theme.line,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      fontSize: 13,
+      color: theme.ink,
+    },
+    upiSaveIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: 9,
+      backgroundColor: theme.pine,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     useLabel: {
       color: theme.pine,

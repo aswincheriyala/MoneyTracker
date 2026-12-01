@@ -6,6 +6,7 @@ import {
   formatCurrency,
   formatNoteShareSummary,
   getNoteSummary,
+  getSavedUpiContacts,
   getSavedUpiIds,
   toPaise,
 } from './finance';
@@ -131,5 +132,38 @@ describe('finance helpers', () => {
     expect(formatNoteShareSummary(budgetedNote, entries)).toContain(
       'Amount in: ₹50,000 | Planned: ₹12,000 | Left: ₹38,000',
     );
+  });
+
+  it('returns saved UPI contacts with custom nicknames only and no item-title fallback', () => {
+    const upiEntries: MoneyEntry[] = [
+      {
+        ...entries[0],
+        id: 'e-1',
+        title: 'Old Rent',
+        recipientUpiId: '9876543210@ybl',
+        updatedAt: '2025-01-01T00:00:00.000Z',
+      },
+      {
+        ...entries[0],
+        id: 'e-2',
+        title: 'January Rent',
+        recipientUpiId: '9876543210@ybl',
+        updatedAt: '2025-01-04T00:00:00.000Z',
+      },
+      {
+        ...entries[0],
+        id: 'e-3',
+        title: 'Milk Delivery',
+        recipientUpiId: 'dairy@okicici',
+        updatedAt: '2025-01-03T00:00:00.000Z',
+      },
+    ];
+
+    expect(
+      getSavedUpiContacts(upiEntries, { '9876543210@ybl': 'Ravi · Landlord' }),
+    ).toEqual([
+      { upiId: '9876543210@ybl', label: 'Ravi · Landlord', hasCustomLabel: true },
+      { upiId: 'dairy@okicici', label: undefined, hasCustomLabel: false },
+    ]);
   });
 });

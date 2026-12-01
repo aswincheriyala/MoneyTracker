@@ -20,6 +20,7 @@ import { AppUser, EntryStatus, MoneyEntry, MoneyNote } from '@/types/finance';
 const STORAGE_KEY = 'moneytracker:data:v2';
 const LEGACY_STORAGE_KEY = 'moneytracker:data:v1';
 const GUEST_MODE_KEY = 'moneytracker:guest-mode:v1';
+const UPI_LABELS_KEY = 'moneytracker:upi-labels:v1';
 const AUTO_SYNC_DEBOUNCE_MS = 2500;
 const FOREGROUND_SYNC_STALE_MS = 60_000;
 export const GUEST_USER_ID = 'guest';
@@ -83,6 +84,26 @@ function entryToSupabase(entry: MoneyEntry) {
 
 function accountStorageKey(userId: string): string {
   return `${STORAGE_KEY}:${userId}`;
+}
+
+function upiLabelsStorageKey(userId: string): string {
+  return `${UPI_LABELS_KEY}:${userId}`;
+}
+
+function parseUpiLabels(raw: string | null): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const clean: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string' && value.trim()) {
+        clean[key.toLowerCase()] = value.trim();
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
 }
 
 async function readRemoteData(userId: string): Promise<{ notes: MoneyNote[]; entries: MoneyEntry[] }> {
@@ -196,11 +217,13 @@ interface AppContextValue {
   user: AppUser | null;
   notes: MoneyNote[];
   entries: MoneyEntry[];
+  upiLabels: Record<string, string>;
   loading: boolean;
   syncing: boolean;
   initialSyncing: boolean;
   lastSyncedAt?: string;
   pendingChangeCount: number;
+  setUpiLabel: (upiId: string, label?: string) => Promise<void>;
   createNote: (title: string, budgetPaise?: number) => Promise<MoneyNote>;
   updateNote: (noteId: string, title: string, budgetPaise?: number) => Promise<void>;
   deleteNote: (noteId: string) => Promise<void>;
@@ -236,6 +259,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [notes, setNotes] = useState<MoneyNote[]>([]);
   const [entries, setEntries] = useState<MoneyEntry[]>([]);
+  const [upiLabels, setUpiLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [initialSyncing, setInitialSyncing] = useState(false);
@@ -243,6 +267,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [pendingChangeCount, setPendingChangeCount] = useState(0);
   const userRef = useRef<AppUser | null>(null);
   const dataRef = useRef<LocalData>(emptyLocalData());
+  const upiLabelsRef = useRef<Record<string, string>>({});
   const syncInProgressRef = useRef(false);
   const queuedSyncRef = useRef(false);
   const initialSyncDoneRef = useRef(false);
@@ -466,8 +491,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               }
             }
             const loadedData = parseLocalData(stored);
+            const storedLabels = await AsyncStorage.getItem(upiLabelsStorageKey(appUser.id));
+            const loadedLabels = parseUpiLabels(storedLabels);
             if (active) {
               userRef.current = appUser;
+              upiLabelsRef.current = loadedLabels;
+              setUpiLabels(loadedLabels);
               applyLocalData(loadedData);
               setUser(appUser);
             }
@@ -477,9 +506,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         const guestEnabled = await AsyncStorage.getItem(GUEST_MODE_KEY);
         if (guestEnabled === 'true' && active) {
-          const storedGuest = await AsyncStorage.getItem(accountStorageKey(GUEST_USER_ID));
+          const [storedGuest, storedGuestLabels] = await Promise.all([
+            AsyncStorage.getItem(accountStorageKey(GUEST_USER_ID)),
+            AsyncStorage.getItem(upiLabelsStorageKey(GUEST_USER_ID)),
+          ]);
           const loadedData = parseLocalData(storedGuest);
+          const loadedLabels = parseUpiLabels(storedGuestLabels);
           userRef.current = GUEST_USER;
+          upiLabelsRef.current = loadedLabels;
+          setUpiLabels(loadedLabels);
           applyLocalData(loadedData);
           setUser(GUEST_USER);
         }
@@ -757,6 +792,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [saveLocalData]);
 
+  const setUpiLabel = useCallback(async (upiId: string, label?: string) => {
+    const key = upiId.trim().toLowerCase();
+    if (!key) return;
+    const activeUser = userRef.current;
+    if (!activeUser) return;
+
+    const trimmedLabel = label?.trim();
+    const nextLabels = { ...upiLabelsRef.current };
+    if (trimmedLabel) {
+      nextLabels[key] = trimmedLabel;
+    } else {
+      delete nextLabels[key];
+    }
+
+    upiLabelsRef.current = nextLabels;
+    setUpiLabels(nextLabels);
+    await AsyncStorage.setItem(upiLabelsStorageKey(activeUser.id), JSON.stringify(nextLabels));
+  }, []);
+
   const continueAsGuest = useCallback(async () => {
     await AsyncStorage.setItem(GUEST_MODE_KEY, 'true');
     let storedGuest = await AsyncStorage.getItem(accountStorageKey(GUEST_USER_ID));
@@ -770,8 +824,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await AsyncStorage.removeItem(LEGACY_STORAGE_KEY);
       }
     }
+    const storedGuestLabels = await AsyncStorage.getItem(upiLabelsStorageKey(GUEST_USER_ID));
     const loadedData = parseLocalData(storedGuest);
+    const loadedLabels = parseUpiLabels(storedGuestLabels);
     userRef.current = GUEST_USER;
+    upiLabelsRef.current = loadedLabels;
+    setUpiLabels(loadedLabels);
     applyLocalData(loadedData);
     setUser(GUEST_USER);
   }, [applyLocalData]);
@@ -789,20 +847,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isGuest: false,
       };
 
-      const storedAccount = await AsyncStorage.getItem(accountStorageKey(appUser.id));
+      const [storedAccount, storedAccountLabels] = await Promise.all([
+        AsyncStorage.getItem(accountStorageKey(appUser.id)),
+        AsyncStorage.getItem(upiLabelsStorageKey(appUser.id)),
+      ]);
       const accountData = parseLocalData(storedAccount);
+      const accountLabels = parseUpiLabels(storedAccountLabels);
 
       const wasGuest = userRef.current?.isGuest;
       const guestRaw = wasGuest ? null : await AsyncStorage.getItem(accountStorageKey(GUEST_USER_ID));
       const guestData = wasGuest ? dataRef.current : parseLocalData(guestRaw);
+      const guestLabels = wasGuest
+        ? upiLabelsRef.current
+        : parseUpiLabels(await AsyncStorage.getItem(upiLabelsStorageKey(GUEST_USER_ID)));
       const mergedData = mergeGuestDataIntoAccount(guestData, accountData, appUser.id);
+      const mergedLabels = { ...guestLabels, ...accountLabels };
 
       await AsyncStorage.setItem(accountStorageKey(appUser.id), JSON.stringify(mergedData));
+      await AsyncStorage.setItem(upiLabelsStorageKey(appUser.id), JSON.stringify(mergedLabels));
       await AsyncStorage.removeItem(accountStorageKey(GUEST_USER_ID));
+      await AsyncStorage.removeItem(upiLabelsStorageKey(GUEST_USER_ID));
       await AsyncStorage.removeItem(GUEST_MODE_KEY);
 
       initialSyncDoneRef.current = true;
       userRef.current = appUser;
+      upiLabelsRef.current = mergedLabels;
+      setUpiLabels(mergedLabels);
       applyLocalData(mergedData);
       setUser(appUser);
 
@@ -827,9 +897,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     if (currentUser) {
       await AsyncStorage.removeItem(accountStorageKey(currentUser.id));
+      await AsyncStorage.removeItem(upiLabelsStorageKey(currentUser.id));
     }
     await AsyncStorage.removeItem(GUEST_MODE_KEY);
     userRef.current = null;
+    upiLabelsRef.current = {};
+    setUpiLabels({});
     applyLocalData(emptyLocalData());
     setUser(null);
     initialSyncDoneRef.current = false;
@@ -840,11 +913,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       user,
       notes,
       entries,
+      upiLabels,
       loading,
       syncing,
       initialSyncing,
       lastSyncedAt,
       pendingChangeCount,
+      setUpiLabel,
       createNote,
       updateNote,
       deleteNote,
@@ -862,7 +937,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       signOut,
       syncData,
     }),
-    [createEntry, createNote, cloneEntry, cloneNote, continueAsGuest, deleteEntries, deleteEntry, deleteNote, deleteNotes, entries, initialSyncing, lastSyncedAt, loading, notes, pendingChangeCount, setEntriesPaidStatus, signIn, signOut, syncData, syncing, togglePaidStatus, updateEntry, updateNote, user],
+    [createEntry, createNote, cloneEntry, cloneNote, continueAsGuest, deleteEntries, deleteEntry, deleteNote, deleteNotes, entries, initialSyncing, lastSyncedAt, loading, notes, pendingChangeCount, setEntriesPaidStatus, setUpiLabel, signIn, signOut, syncData, syncing, togglePaidStatus, updateEntry, updateNote, upiLabels, user],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

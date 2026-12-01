@@ -30,6 +30,7 @@ export default function NoteDetailScreen() {
   const {
     notes,
     entries,
+    upiLabels,
     deleteEntry,
     deleteEntries,
     setEntriesPaidStatus,
@@ -255,6 +256,9 @@ export default function NoteDetailScreen() {
     ({ item: entry }: { item: MoneyEntry }) => (
       <EntryItem
         entry={entry}
+        upiLabel={
+          entry.recipientUpiId ? upiLabels[entry.recipientUpiId.trim().toLowerCase()] : undefined
+        }
         onEdit={() => handleEditEntry(entry)}
         onDelete={() => handleDeleteEntry(entry.id)}
         onClone={() => handleCloneEntry(entry)}
@@ -278,6 +282,7 @@ export default function NoteDetailScreen() {
       startEntrySelection,
       selectedEntryIds,
       selectionMode,
+      upiLabels,
     ],
   );
 
