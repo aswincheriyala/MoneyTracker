@@ -206,8 +206,9 @@ export default function NoteDetailScreen() {
   const handleEntryPress = useCallback(
     (entry: MoneyEntry) => {
       if (selectionMode) toggleEntrySelection(entry.id);
+      else handleEditEntry(entry);
     },
-    [selectionMode, toggleEntrySelection],
+    [selectionMode, toggleEntrySelection, handleEditEntry],
   );
 
   const handleBulkSetPaidStatus = useCallback(

@@ -248,6 +248,45 @@ export default function EntryFormScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+
+          {/* Item Name */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.sectionLabel}>ITEM NAME</Text>
+            <View style={[styles.inputBox, titleError && styles.cardError]}>
+              <TextInput
+                ref={titleInputRef}
+                value={title}
+                onChangeText={(text) => {
+                  setTitle(text);
+                  if (titleError) setTitleError(null);
+                }}
+                placeholder="e.g. Electricity Bill, Dinner split…"
+                placeholderTextColor={theme.quiet}
+                style={styles.textInput}
+                returnKeyType="next"
+                onSubmitEditing={() => amountInputRef.current?.focus()}
+                editable={!isSubmitting}
+                accessibilityLabel="Item name"
+              />
+              {title.length > 0 && !isSubmitting && (
+                <Pressable
+                  style={styles.inlineIconButton}
+                  onPress={() => {
+                    setTitle('');
+                    setTitleError(null);
+                  }}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear item name"
+                >
+                  <Feather name="x" size={16} color={theme.muted} />
+                </Pressable>
+              )}
+            </View>
+            {titleError && <Text style={styles.errorText}>{titleError}</Text>}
+          </View>
+
+
           {/* Hero Amount Card */}
           <View style={[styles.amountCard, amountError && styles.cardError]}>
             <View style={styles.amountHeaderRow}>
@@ -303,43 +342,6 @@ export default function EntryFormScreen() {
                 </Pressable>
               ))}
             </View>
-          </View>
-
-          {/* Item Name */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.sectionLabel}>ITEM NAME</Text>
-            <View style={[styles.inputBox, titleError && styles.cardError]}>
-              <TextInput
-                ref={titleInputRef}
-                value={title}
-                onChangeText={(text) => {
-                  setTitle(text);
-                  if (titleError) setTitleError(null);
-                }}
-                placeholder="e.g. Electricity Bill, Dinner split…"
-                placeholderTextColor={theme.quiet}
-                style={styles.textInput}
-                returnKeyType="next"
-                onSubmitEditing={() => amountInputRef.current?.focus()}
-                editable={!isSubmitting}
-                accessibilityLabel="Item name"
-              />
-              {title.length > 0 && !isSubmitting && (
-                <Pressable
-                  style={styles.inlineIconButton}
-                  onPress={() => {
-                    setTitle('');
-                    setTitleError(null);
-                  }}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear item name"
-                >
-                  <Feather name="x" size={16} color={theme.muted} />
-                </Pressable>
-              )}
-            </View>
-            {titleError && <Text style={styles.errorText}>{titleError}</Text>}
           </View>
 
           {/* Recipient UPI ID + Saved Suggestions */}
