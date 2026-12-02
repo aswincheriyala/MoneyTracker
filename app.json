@@ -8,7 +8,7 @@
     "scheme": "moneytracker",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.aswin.chitnote",
+      "bundleIdentifier": "com.aswin.moneytracker",
       "infoPlist": {
         "LSApplicationQueriesSchemes": ["upi", "gpay", "phonepe", "paytm", "paytmmp", "bhim"]
       }
@@ -21,7 +21,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.aswin.chitnote"
+      "package": "com.aswin.moneytracker"
     },
     "web": {
       "output": "static",

@@ -3,7 +3,7 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'com.aswin.chitnote'
+group = 'com.aswin.moneytracker'
 version = '1.0.0'
 
 android {
