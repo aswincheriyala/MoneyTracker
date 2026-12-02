@@ -1,5 +1,12 @@
+import { CurrencyPickerModal } from '@/components/currency-picker-modal';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
+import {
+  getCurrencyOption,
+  QUICK_CURRENCY_CODES,
+  useCurrencyPreference,
+} from '@/lib/currency-preference';
+import { formatCurrency } from '@/lib/finance';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -19,6 +26,8 @@ export default function WelcomeScreen() {
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { signIn, continueAsGuest, loading } = useAppData();
+  const [currency, setCurrency] = useCurrencyPreference();
+  const [currencyModalOpen, setCurrencyModalOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<'guest' | 'google' | null>(null);
 
   const handleContinueAsGuest = async () => {
@@ -71,9 +80,11 @@ export default function WelcomeScreen() {
         {/* Focused Hero + Single Visual Preview */}
         <View style={styles.centerBlock}>
           <View style={styles.hero}>
-            <Text style={styles.title}>Know where{'\n'}every rupee goes.</Text>
+            <Text style={styles.title}>Know where{'\n'}your money goes.</Text>
             <Text style={styles.subtitle}>
-              Break any budget into clear items and pay directly via UPI.
+              {currency.code === 'INR'
+                ? 'Break any budget into clear items and pay directly via UPI.'
+                : 'Break any budget into clear items and stay on top of every payment.'}
             </Text>
           </View>
 
@@ -81,7 +92,7 @@ export default function WelcomeScreen() {
             <View style={styles.previewHeader}>
               <View>
                 <Text style={styles.previewEyebrow}>MONTHLY BILLS</Text>
-                <Text style={styles.previewTotal}>₹24,000</Text>
+                <Text style={styles.previewTotal}>{formatCurrency(2400000, currency.code)}</Text>
               </View>
               <Text style={styles.previewProgressText}>75% paid</Text>
             </View>
@@ -97,7 +108,9 @@ export default function WelcomeScreen() {
                   <Text style={[styles.previewItemTitle, styles.previewItemDone]}>House Rent</Text>
                 </View>
                 <View style={styles.previewItemRight}>
-                  <Text style={styles.previewItemAmount}>₹18,000</Text>
+                  <Text style={styles.previewItemAmount}>
+                    {formatCurrency(1800000, currency.code)}
+                  </Text>
                   <View style={styles.paidChip}>
                     <Text style={styles.paidChipText}>PAID</Text>
                   </View>
@@ -112,12 +125,91 @@ export default function WelcomeScreen() {
                   <Text style={styles.previewItemTitle}>Electricity</Text>
                 </View>
                 <View style={styles.previewItemRight}>
-                  <Text style={styles.previewItemAmount}>₹6,000</Text>
+                  <Text style={styles.previewItemAmount}>
+                    {formatCurrency(600000, currency.code)}
+                  </Text>
                   <View style={styles.upiChip}>
-                    <Text style={styles.upiChipText}>Pay UPI</Text>
+                    <Text style={styles.upiChipText}>
+                      {currency.code === 'INR' ? 'Pay UPI' : 'PENDING'}
+                    </Text>
                   </View>
                 </View>
               </View>
+            </View>
+          </View>
+
+          {/* Currency Selection */}
+          <View style={styles.currencySection}>
+            <View style={styles.currencyHeader}>
+              <Text style={styles.currencyLabel}>CURRENCY</Text>
+              <Text style={styles.currencySelectedName}>{currency.name}</Text>
+            </View>
+
+            <View style={styles.currencyChipsRow}>
+              {QUICK_CURRENCY_CODES.map((code) => {
+                const option = getCurrencyOption(code);
+                const isSelected = currency.code === code;
+                return (
+                  <Pressable
+                    key={code}
+                    style={({ pressed }) => [
+                      styles.currencyChip,
+                      isSelected && styles.currencyChipActive,
+                      pressed && styles.currencyChipPressed,
+                    ]}
+                    onPress={() => setCurrency(code)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected }}
+                    accessibilityLabel={`Select ${option.name}`}
+                  >
+                    <Text
+                      style={[
+                        styles.currencyChipSymbol,
+                        isSelected && styles.currencyChipTextActive,
+                      ]}
+                    >
+                      {option.symbol}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.currencyChipCode,
+                        isSelected && styles.currencyChipTextActive,
+                      ]}
+                    >
+                      {option.code}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.currencyChip,
+                  !QUICK_CURRENCY_CODES.includes(currency.code) && styles.currencyChipActive,
+                  pressed && styles.currencyChipPressed,
+                ]}
+                onPress={() => setCurrencyModalOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Choose another currency"
+              >
+                <Text
+                  style={[
+                    styles.currencyChipCode,
+                    !QUICK_CURRENCY_CODES.includes(currency.code) && styles.currencyChipTextActive,
+                  ]}
+                >
+                  {QUICK_CURRENCY_CODES.includes(currency.code)
+                    ? 'More'
+                    : `${currency.symbol} ${currency.code}`}
+                </Text>
+                <Feather
+                  name="chevron-down"
+                  size={13}
+                  color={
+                    !QUICK_CURRENCY_CODES.includes(currency.code) ? theme.surface : theme.muted
+                  }
+                />
+              </Pressable>
             </View>
           </View>
         </View>
@@ -168,6 +260,13 @@ export default function WelcomeScreen() {
           <Text style={styles.footerNote}>Saved on this device · Sync anytime</Text>
         </View>
       </ScrollView>
+
+      <CurrencyPickerModal
+        visible={currencyModalOpen}
+        selectedCode={currency.code}
+        onSelect={setCurrency}
+        onClose={() => setCurrencyModalOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -435,5 +534,63 @@ const makeStyles = (theme: MoneyThemeColors) =>
       fontWeight: '500',
       textAlign: 'center',
       marginTop: 4,
+    },
+
+    /* Currency Selector */
+    currencySection: {
+      gap: 10,
+    },
+    currencyHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 2,
+    },
+    currencyLabel: {
+      color: theme.muted,
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 0.9,
+    },
+    currencySelectedName: {
+      color: theme.ink,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    currencyChipsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    currencyChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 12,
+      backgroundColor: theme.surface,
+      borderWidth: 1,
+      borderColor: theme.line,
+    },
+    currencyChipActive: {
+      backgroundColor: theme.pine,
+      borderColor: theme.pine,
+    },
+    currencyChipPressed: {
+      opacity: 0.85,
+    },
+    currencyChipSymbol: {
+      color: theme.ink,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+    currencyChipCode: {
+      color: theme.muted,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    currencyChipTextActive: {
+      color: theme.surface,
     },
   });

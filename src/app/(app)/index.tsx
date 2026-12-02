@@ -3,6 +3,7 @@ import { NoteCard } from '@/components/note-card';
 import { SyncLoader } from '@/components/sync-loader';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
+import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getNoteSummary, toPaise } from '@/lib/finance';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -23,6 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
   const theme = useMoneyTheme();
+  const [currency] = useCurrencyPreference();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const {
     notes,
@@ -153,7 +155,7 @@ export default function HomeScreen() {
 
     const parsedBudget = draftBudget.trim() ? toPaise(draftBudget) : undefined;
     if (draftBudget.trim() && (!parsedBudget || parsedBudget <= 0)) {
-      Alert.alert('Invalid amount', 'Amount in must be greater than ₹0.');
+      Alert.alert('Invalid amount', `Amount in must be greater than ${formatCurrency(0, currency.code)}.`);
       return;
     }
 
@@ -189,6 +191,7 @@ export default function HomeScreen() {
       setSubmittingNote(false);
     }
   }, [
+    currency.code,
     isSubmittingNote,
     draftTitle,
     draftBudget,
@@ -341,7 +344,7 @@ export default function HomeScreen() {
                 <View style={styles.summaryPrimary}>
                   <Text style={styles.summaryPrimaryLabel}>TOTAL TRACKED</Text>
                   <Text style={styles.summaryPrimaryValue} numberOfLines={1} adjustsFontSizeToFit>
-                    {formatCurrency(totalTracked)}
+                    {formatCurrency(totalTracked, currency.code)}
                   </Text>
                 </View>
                 <View style={styles.summaryDivider} />
@@ -565,6 +568,7 @@ function NoteComposer({
   onSubmit,
 }: NoteComposerProps) {
   const theme = useMoneyTheme();
+  const [currency] = useCurrencyPreference();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
   useEffect(() => {
@@ -610,13 +614,13 @@ function NoteComposer({
       <View style={styles.modalFieldGroup}>
         <Text style={styles.modalFieldLabel}>AMOUNT IN / BUDGET (OPTIONAL)</Text>
         <View style={styles.modalBudgetRow}>
-          <Text style={styles.modalCurrency}>₹</Text>
+          <Text style={styles.modalCurrency}>{currency.symbol}</Text>
           <TextInput
             key="note-composer-budget-input"
             ref={budgetInputRef}
             value={budget}
             onChangeText={onChangeBudget}
-            placeholder="e.g. 50000"
+            placeholder="e.g. 5000"
             keyboardType="decimal-pad"
             placeholderTextColor={theme.quiet}
             style={styles.modalBudgetInput}

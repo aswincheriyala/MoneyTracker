@@ -1,4 +1,5 @@
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getStatusColor } from '@/lib/finance';
 import { MoneyEntry } from '@/types/finance';
 import { Feather } from '@expo/vector-icons';
@@ -24,7 +25,7 @@ function formatPaidDate(iso?: string): string | null {
   if (!iso) return null;
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  return parsed.toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
 }
 
 export function EntryItem({
@@ -42,6 +43,7 @@ export function EntryItem({
   selectionMode = false,
 }: EntryItemProps) {
   const theme = useMoneyTheme();
+  const [currency] = useCurrencyPreference();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const isPaid = entry.status === 'PAID';
   const statusColor = getStatusColor(entry.status, theme);
@@ -77,7 +79,7 @@ export function EntryItem({
 
         <View style={styles.amountBlock}>
           <Text style={[styles.amount, isPaid && styles.amountPaid]}>
-            {formatCurrency(entry.amountPaise)}
+            {formatCurrency(entry.amountPaise, currency.code)}
           </Text>
           {selectionMode ? (
             <View style={[styles.selectionIndicator, selected && styles.selectionIndicatorSelected]}>

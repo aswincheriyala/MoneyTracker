@@ -1,7 +1,10 @@
+import { CurrencyPickerModal } from '@/components/currency-picker-modal';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
+import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getNoteSummary } from '@/lib/finance';
 import { ThemePreference, useThemePreference } from '@/lib/theme-preference';
+import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -26,6 +29,8 @@ export default function ProfileScreen() {
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [themePreference, setThemePreference] = useThemePreference();
+  const [currency, setCurrency] = useCurrencyPreference();
+  const [currencyModalOpen, setCurrencyModalOpen] = useState(false);
   const { user, notes, entries, signIn, signOut, syncData, syncing, lastSyncedAt, pendingChangeCount } =
     useAppData();
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -186,7 +191,7 @@ export default function ProfileScreen() {
           <View style={styles.heroStatCard}>
             <Text style={styles.heroStatLabel}>TOTAL TRACKED</Text>
             <Text style={styles.heroStatValue} numberOfLines={1} adjustsFontSizeToFit>
-              {formatCurrency(sumTracked)}
+              {formatCurrency(sumTracked, currency.code)}
             </Text>
           </View>
 
@@ -227,6 +232,28 @@ export default function ProfileScreen() {
                   );
                 })}
               </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.rowBetween}>
+              <View style={styles.flexShrink}>
+                <Text style={styles.cardTitle}>Currency</Text>
+                <Text style={styles.cardSubtitle}>
+                  {currency.name} ({currency.code})
+                </Text>
+              </View>
+
+              <Pressable
+                style={({ pressed }) => [styles.currencyPillButton, pressed && styles.pressedScale]}
+                onPress={() => setCurrencyModalOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Change currency"
+              >
+                <Text style={styles.currencyPillSymbol}>{currency.symbol}</Text>
+                <Text style={styles.currencyPillCode}>{currency.code}</Text>
+                <Feather name="chevron-right" size={14} color={theme.muted} />
+              </Pressable>
             </View>
           </View>
         </View>
@@ -354,6 +381,13 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
       </ScrollView>
+
+      <CurrencyPickerModal
+        visible={currencyModalOpen}
+        selectedCode={currency.code}
+        onSelect={setCurrency}
+        onClose={() => setCurrencyModalOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -538,6 +572,27 @@ const makeStyles = (theme: MoneyThemeColors) =>
     },
     segmentTextActive: {
       color: theme.surface,
+    },
+    currencyPillButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: theme.canvas,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: theme.line,
+      paddingVertical: 7,
+      paddingHorizontal: 11,
+    },
+    currencyPillSymbol: {
+      color: theme.ink,
+      fontWeight: '800',
+      fontSize: 13,
+    },
+    currencyPillCode: {
+      color: theme.muted,
+      fontWeight: '700',
+      fontSize: 12,
     },
 
     /* Cloud & Sync */

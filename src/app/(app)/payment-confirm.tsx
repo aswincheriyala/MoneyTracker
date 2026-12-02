@@ -1,5 +1,6 @@
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
+import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency } from '@/lib/finance';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -19,6 +20,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function PaymentConfirmScreen() {
   const theme = useMoneyTheme();
+  const [currency] = useCurrencyPreference();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { entryId } = useLocalSearchParams<{ entryId: string; returnTo?: string }>();
   const { entries, togglePaidStatus } = useAppData();
@@ -87,7 +89,7 @@ export default function PaymentConfirmScreen() {
 
             <View style={styles.headerBlock}>
               <Text style={styles.title}>Did the payment go through?</Text>
-              <Text style={styles.amount}>{formatCurrency(entry.amountPaise)}</Text>
+              <Text style={styles.amount}>{formatCurrency(entry.amountPaise, currency.code)}</Text>
               <Text style={styles.itemTitle} numberOfLines={2}>
                 {entry.title}
               </Text>

@@ -1,5 +1,6 @@
 
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getNoteSummary } from '@/lib/finance';
 import { MoneyEntry, MoneyNote } from '@/types/finance';
 import { Feather } from '@expo/vector-icons';
@@ -35,6 +36,7 @@ export function NoteCard({
   selectionMode,
 }: NoteCardProps) {
   const theme = useMoneyTheme();
+  const [currency] = useCurrencyPreference();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
   const summary = getNoteSummary(note, entries);
@@ -165,13 +167,13 @@ export function NoteCard({
           numberOfLines={1}
           adjustsFontSizeToFit
         >
-          {formatCurrency(summary.totalPaise)}
+          {formatCurrency(summary.totalPaise, currency.code)}
         </Text>
 
         {summary.budgetPaise !== undefined && summary.unallocatedPaise !== undefined && (
           <View style={styles.budgetRow}>
             <Text style={styles.budgetInText}>
-              In: {formatCurrency(summary.budgetPaise)}
+              In: {formatCurrency(summary.budgetPaise, currency.code)}
             </Text>
             <View
               style={[
@@ -186,8 +188,8 @@ export function NoteCard({
                 ]}
               >
                 {summary.unallocatedPaise < 0
-                  ? `Over by ${formatCurrency(Math.abs(summary.unallocatedPaise))}`
-                  : `${formatCurrency(summary.unallocatedPaise)} left`}
+                  ? `Over by ${formatCurrency(Math.abs(summary.unallocatedPaise), currency.code)}`
+                  : `${formatCurrency(summary.unallocatedPaise, currency.code)} left`}
               </Text>
             </View>
           </View>
@@ -203,7 +205,7 @@ export function NoteCard({
           </View>
 
           <Text style={styles.value}>
-            {formatCurrency(summary.paidPaise)}
+            {formatCurrency(summary.paidPaise, currency.code)}
           </Text>
         </View>
 
@@ -216,7 +218,7 @@ export function NoteCard({
           </View>
 
           <Text style={styles.value}>
-            {formatCurrency(summary.pendingPaise)}
+            {formatCurrency(summary.pendingPaise, currency.code)}
           </Text>
         </View>
       </View>

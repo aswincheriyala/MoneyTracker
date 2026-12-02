@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { AppProvider, useAppData } from '@/context/app-context';
+import { loadCurrencyPreference } from '@/lib/currency-preference';
 import { loadThemePreference, useThemePreference } from '@/lib/theme-preference';
 import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -14,6 +15,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     void loadThemePreference();
+    void loadCurrencyPreference();
   }, []);
 
   return (

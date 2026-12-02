@@ -1,5 +1,6 @@
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
+import { useCurrencyPreference } from '@/lib/currency-preference';
 import { getSavedUpiContacts, toPaise } from '@/lib/finance';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -20,7 +21,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 type FormMode = 'create' | 'edit' | 'clone';
 
-const QUICK_PRESETS = [100, 500, 1000, 5000];
 const COLLAPSED_UPI_LIMIT = 5;
 
 function formatInitialAmount(paise: number): string {
@@ -30,6 +30,7 @@ function formatInitialAmount(paise: number): string {
 
 export default function EntryFormScreen() {
   const theme = useMoneyTheme();
+  const [currency] = useCurrencyPreference();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { noteId, mode, entryId } = useLocalSearchParams<{
     noteId?: string;
@@ -156,7 +157,7 @@ export default function EntryFormScreen() {
       hasError = true;
     }
     if (parsedAmount <= 0) {
-      setAmountError('Enter an amount greater than ₹0.');
+      setAmountError(`Enter an amount greater than ${currency.symbol}0.`);
       hasError = true;
     }
     if (hasError) {
@@ -190,7 +191,7 @@ export default function EntryFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [note, isSubmitting, title, amount, recipientUpiId, formMode, sourceEntry, updateEntry, createEntry]);
+  }, [currency.symbol, note, isSubmitting, title, amount, recipientUpiId, formMode, sourceEntry, updateEntry, createEntry]);
 
   const headerTitle =
     formMode === 'edit' ? 'Edit item' : formMode === 'clone' ? 'Duplicate item' : 'New item';
@@ -307,7 +308,7 @@ export default function EntryFormScreen() {
             </View>
 
             <View style={styles.amountInputRow}>
-              <Text style={styles.currencyPrefix}>₹</Text>
+              <Text style={styles.currencyPrefix}>{currency.symbol}</Text>
               <TextInput
                 ref={amountInputRef}
                 value={amount}
@@ -320,32 +321,42 @@ export default function EntryFormScreen() {
                 placeholderTextColor={theme.quiet}
                 style={styles.heroAmountInput}
                 returnKeyType="next"
-                onSubmitEditing={() => upiInputRef.current?.focus()}
+                onSubmitEditing={() => {
+                  if (currency.code === 'INR' || recipientUpiId.trim()) {
+                    upiInputRef.current?.focus();
+                  } else {
+                    void handleSubmit();
+                  }
+                }}
                 editable={!isSubmitting}
-                accessibilityLabel="Amount in rupees"
+                accessibilityLabel={`Amount in ${currency.name}`}
               />
             </View>
 
             {amountError && <Text style={styles.errorText}>{amountError}</Text>}
 
             <View style={styles.presetRow}>
-              {QUICK_PRESETS.map((preset) => (
+              {currency.presets.map((preset) => (
                 <Pressable
                   key={preset}
                   style={({ pressed }) => [styles.presetChip, pressed && styles.pressed]}
                   onPress={() => handleAddPreset(preset)}
                   disabled={isSubmitting}
                   accessibilityRole="button"
-                  accessibilityLabel={`Add ${preset} rupees`}
+                  accessibilityLabel={`Add ${preset} ${currency.code}`}
                 >
-                  <Text style={styles.presetChipText}>+₹{preset.toLocaleString('en-IN')}</Text>
+                  <Text style={styles.presetChipText}>
+                    +{currency.symbol}
+                    {preset.toLocaleString(currency.locale)}
+                  </Text>
                 </Pressable>
               ))}
             </View>
           </View>
 
-          {/* Recipient UPI ID + Saved Suggestions */}
-          <View style={styles.fieldGroup}>
+          {/* Recipient UPI ID + Saved Suggestions (for INR or existing UPI handles) */}
+          {(currency.code === 'INR' || Boolean(recipientUpiId.trim())) && (
+            <View style={styles.fieldGroup}>
             <Text style={styles.sectionLabel}>RECIPIENT UPI ID (OPTIONAL)</Text>
             <View style={styles.inputBox}>
               <Feather name="at-sign" size={16} color={theme.muted} style={styles.leadingIcon} />
@@ -520,7 +531,8 @@ export default function EntryFormScreen() {
                 Any UPI ID you save will appear here for one-tap reuse in future notes.
               </Text>
             )}
-          </View>
+            </View>
+          )}
         </ScrollView>
 
         {/* Pinned Footer CTA */}

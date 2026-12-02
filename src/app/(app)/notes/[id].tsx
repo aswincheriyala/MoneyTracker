@@ -2,6 +2,7 @@ import { EntryItem } from '@/components/entry-item';
 import { UpiAppPicker } from '@/components/upi-app-picker';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
+import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, formatNoteShareSummary, getNoteSummary, sortEntries } from '@/lib/finance';
 import { detectInstalledUpiApps, openUpiPayment, openUpiPaymentWithApp, UpiApp } from '@/lib/upi';
 import { MoneyEntry } from '@/types/finance';
@@ -25,6 +26,7 @@ type StatusFilter = 'ALL' | 'PENDING' | 'PAID';
 
 export default function NoteDetailScreen() {
   const theme = useMoneyTheme();
+  const [currency] = useCurrencyPreference();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const {
@@ -263,7 +265,7 @@ export default function NoteDetailScreen() {
         onEdit={() => handleEditEntry(entry)}
         onDelete={() => handleDeleteEntry(entry.id)}
         onClone={() => handleCloneEntry(entry)}
-        onPay={() => handlePay(entry)}
+        onPay={currency.code === 'INR' || entry.recipientUpiId?.trim() ? () => handlePay(entry) : undefined}
         onMarkPaid={() => handleMarkPaid(entry)}
         onMarkPending={() => handleMarkPending(entry)}
         onPress={() => handleEntryPress(entry)}
@@ -273,6 +275,7 @@ export default function NoteDetailScreen() {
       />
     ),
     [
+      currency.code,
       handleEditEntry,
       handleDeleteEntry,
       handleCloneEntry,
@@ -289,7 +292,7 @@ export default function NoteDetailScreen() {
 
   const handleShareSummary = useCallback(async () => {
     if (!note) return;
-    const message = formatNoteShareSummary(note, entries);
+    const message = formatNoteShareSummary(note, entries, currency.code);
     try {
       await Share.share({
         title: note.title,
@@ -299,7 +302,7 @@ export default function NoteDetailScreen() {
       if (error instanceof Error && error.name === 'AbortError') return;
       Alert.alert('Unable to share', error instanceof Error ? error.message : 'Unknown error');
     }
-  }, [note, entries]);
+  }, [currency.code, note, entries]);
 
   if (!note) {
     return (
@@ -364,7 +367,7 @@ export default function NoteDetailScreen() {
                         {summary?.budgetPaise !== undefined ? 'PLANNED OUT' : 'TOTAL TRACKED'}
                       </Text>
                       <Text style={styles.heroTotal} numberOfLines={1} adjustsFontSizeToFit>
-                        {formatCurrency(summary?.totalPaise ?? 0)}
+                        {formatCurrency(summary?.totalPaise ?? 0, currency.code)}
                       </Text>
                     </View>
                     <View style={styles.heroCountPill}>
@@ -383,7 +386,7 @@ export default function NoteDetailScreen() {
                     <View style={styles.heroMetricBlock}>
                       <Text style={styles.heroMetricLabel}>PAID · {paidProgress}%</Text>
                       <Text style={styles.heroMetricValue} numberOfLines={1}>
-                        {formatCurrency(summary?.paidPaise ?? 0)}
+                        {formatCurrency(summary?.paidPaise ?? 0, currency.code)}
                       </Text>
                     </View>
 
@@ -392,7 +395,7 @@ export default function NoteDetailScreen() {
                     <View style={[styles.heroMetricBlock, styles.heroMetricRight]}>
                       <Text style={styles.heroMetricLabel}>PENDING</Text>
                       <Text style={styles.heroMetricValue} numberOfLines={1}>
-                        {formatCurrency(summary?.pendingPaise ?? 0)}
+                        {formatCurrency(summary?.pendingPaise ?? 0, currency.code)}
                       </Text>
                     </View>
                   </View>
@@ -402,7 +405,7 @@ export default function NoteDetailScreen() {
                       <View>
                         <Text style={styles.heroMetricLabel}>AMOUNT IN</Text>
                         <Text style={styles.heroBudgetValue}>
-                          {formatCurrency(summary.budgetPaise)}
+                          {formatCurrency(summary.budgetPaise, currency.code)}
                         </Text>
                       </View>
                       <View
@@ -418,8 +421,8 @@ export default function NoteDetailScreen() {
                           ]}
                         >
                           {summary.unallocatedPaise < 0
-                            ? `Over by ${formatCurrency(Math.abs(summary.unallocatedPaise))}`
-                            : `${formatCurrency(summary.unallocatedPaise)} left`}
+                            ? `Over by ${formatCurrency(Math.abs(summary.unallocatedPaise), currency.code)}`
+                            : `${formatCurrency(summary.unallocatedPaise, currency.code)} left`}
                         </Text>
                       </View>
                     </View>
@@ -530,7 +533,9 @@ export default function NoteDetailScreen() {
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <View style={styles.emptyIcon}>
-              <Text style={styles.emptyIconText}>{allNoteEntries.length === 0 ? '₹' : '✓'}</Text>
+              <Text style={styles.emptyIconText}>
+                {allNoteEntries.length === 0 ? currency.symbol : '✓'}
+              </Text>
             </View>
             <Text style={styles.emptyTitle}>
               {allNoteEntries.length === 0
@@ -539,7 +544,9 @@ export default function NoteDetailScreen() {
             </Text>
             <Text style={styles.emptyBody}>
               {allNoteEntries.length === 0
-                ? 'Tap the + button below to add an expense, bill, or UPI payment.'
+                ? currency.code === 'INR'
+                  ? 'Tap the + button below to add an expense, bill, or UPI payment.'
+                  : 'Tap the + button below to add an expense, bill, or payment.'
                 : 'Switch filter tabs above to view other items in this note.'}
             </Text>
             {allNoteEntries.length === 0 && (

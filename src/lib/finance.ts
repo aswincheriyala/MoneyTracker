@@ -1,4 +1,8 @@
 import {
+  CurrencyCode,
+  getCurrencyOption,
+} from './currency';
+import {
   DashboardSummary,
   EntryStatus,
   MoneyEntry,
@@ -19,25 +23,28 @@ export function toPaise(amount: number | string): number {
     return Math.round(amount * 100);
   }
 
-  const normalized = String(amount).replace(/[₹,\s]/g, '').replace(/[^\d.]/g, '');
+  const normalized = String(amount).replace(/[^\d.]/g, '');
   if (!normalized || normalized === '.') return 0;
   const value = Number(normalized);
   if (!Number.isFinite(value)) return 0;
   return Math.round(value * 100);
 }
 
-export function formatCurrency(paise: number): string {
-  const value = Math.abs(paise) / 100;
-  const rounded = new Intl.NumberFormat('en-IN', {
-    minimumFractionDigits: 0,
+export function formatCurrency(paise: number, currencyCode?: CurrencyCode): string {
+  const option = getCurrencyOption(currencyCode);
+  const absPaise = Math.round(Math.abs(paise));
+  const value = absPaise / 100;
+  const hasDecimals = absPaise % 100 !== 0;
+  const formatted = new Intl.NumberFormat(option.locale, {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
     maximumFractionDigits: 2,
   }).format(value);
 
-  return `₹${rounded}`;
+  return `${option.symbol}${option.spacedSymbol ? ' ' : ''}${formatted}`;
 }
 
-export function formatCurrencyCompact(paise: number): string {
-  return formatCurrency(paise);
+export function formatCurrencyCompact(paise: number, currencyCode?: CurrencyCode): string {
+  return formatCurrency(paise, currencyCode);
 }
 
 export function getEntryAmount(entry: MoneyEntry): number {
@@ -144,7 +151,7 @@ export function safeDateLabel(date?: string): string {
   if (!date) return 'No due date';
   const parsed = new Date(`${date}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return 'No due date';
-  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return parsed.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function getSavedUpiContacts(
@@ -179,7 +186,11 @@ export function getSavedUpiIds(entries: MoneyEntry[]): string[] {
   return getSavedUpiContacts(entries).map((contact) => contact.upiId);
 }
 
-export function formatNoteShareSummary(note: MoneyNote, entries: MoneyEntry[]): string {
+export function formatNoteShareSummary(
+  note: MoneyNote,
+  entries: MoneyEntry[],
+  currencyCode?: CurrencyCode,
+): string {
   const noteEntries = entries.filter(
     (entry) => entry.noteId === note.id && entry.status !== 'CANCELLED',
   );
@@ -196,16 +207,16 @@ export function formatNoteShareSummary(note: MoneyNote, entries: MoneyEntry[]): 
   if (summary.budgetPaise !== undefined && summary.unallocatedPaise !== undefined) {
     const balanceLabel =
       summary.unallocatedPaise < 0
-        ? `Over by: ${formatCurrency(Math.abs(summary.unallocatedPaise))}`
-        : `Left: ${formatCurrency(summary.unallocatedPaise)}`;
+        ? `Over by: ${formatCurrency(Math.abs(summary.unallocatedPaise), currencyCode)}`
+        : `Left: ${formatCurrency(summary.unallocatedPaise, currencyCode)}`;
     lines.push(
-      `Amount in: ${formatCurrency(summary.budgetPaise)} | Planned: ${formatCurrency(summary.totalPaise)} | ${balanceLabel}`,
+      `Amount in: ${formatCurrency(summary.budgetPaise, currencyCode)} | Planned: ${formatCurrency(summary.totalPaise, currencyCode)} | ${balanceLabel}`,
     );
   }
 
   if (noteEntries.length > 0) {
     lines.push(
-      `Total: ${formatCurrency(summary.totalPaise)} | Paid: ${formatCurrency(summary.paidPaise)} (${paidPercent}%) | Pending: ${formatCurrency(summary.pendingPaise)}`,
+      `Total: ${formatCurrency(summary.totalPaise, currencyCode)} | Paid: ${formatCurrency(summary.paidPaise, currencyCode)} (${paidPercent}%) | Pending: ${formatCurrency(summary.pendingPaise, currencyCode)}`,
     );
   } else {
     lines.push('No items yet.');
@@ -223,7 +234,7 @@ export function formatNoteShareSummary(note: MoneyNote, entries: MoneyEntry[]): 
   if (pendingEntries.length > 0) {
     lines.push('', 'Pending:');
     for (const entry of pendingEntries) {
-      lines.push(`- ${entry.title}: ${formatCurrency(entry.amountPaise)}`);
+      lines.push(`- ${entry.title}: ${formatCurrency(entry.amountPaise, currencyCode)}`);
     }
   }
 
@@ -231,7 +242,7 @@ export function formatNoteShareSummary(note: MoneyNote, entries: MoneyEntry[]): 
     lines.push('', 'Paid:');
     for (const entry of paidEntries) {
       const refSuffix = entry.paymentReference ? ` (Ref: ${entry.paymentReference})` : '';
-      lines.push(`- ${entry.title}: ${formatCurrency(entry.amountPaise)}${refSuffix}`);
+      lines.push(`- ${entry.title}: ${formatCurrency(entry.amountPaise, currencyCode)}${refSuffix}`);
     }
   }
 

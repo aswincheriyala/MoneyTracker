@@ -54,14 +54,21 @@ const entries: MoneyEntry[] = [
 ];
 
 describe('finance helpers', () => {
-  it('parses decimal rupee strings without floating point drift', () => {
+  it('parses decimal currency strings without floating point drift', () => {
+    expect(toPaise('$1,250.50')).toBe(125050);
+    expect(toPaise('€1,250.50')).toBe(125050);
     expect(toPaise('₹1,250.50')).toBe(125050);
     expect(toPaise('999')).toBe(99900);
   });
 
-  it('formats currency in Indian numbering style', () => {
-    expect(formatCurrency(12505000)).toBe('₹1,25,050');
-    expect(formatCurrency(200000)).toBe('₹2,000');
+  it('defaults to USD and formats multiple currencies cleanly', () => {
+    expect(formatCurrency(200000)).toBe('$2,000');
+    expect(formatCurrency(125050)).toBe('$1,250.50');
+    expect(formatCurrency(200000, 'EUR')).toBe('€2,000');
+    expect(formatCurrency(200000, 'GBP')).toBe('£2,000');
+    expect(formatCurrency(200000, 'AED')).toBe('AED 2,000');
+    expect(formatCurrency(12505000, 'INR')).toBe('₹1,25,050');
+    expect(formatCurrency(200000, 'INR')).toBe('₹2,000');
   });
 
   it('calculates active totals, paid totals, and overdue totals correctly', () => {
@@ -106,31 +113,34 @@ describe('finance helpers', () => {
     expect(formatNoteShareSummary(note, shareEntries)).toBe(
       [
         'January Spends',
-        'Total: ₹24,000 | Paid: ₹18,000 (75%) | Pending: ₹6,000',
+        'Total: $24,000 | Paid: $18,000 (75%) | Pending: $6,000',
         '',
         'Pending:',
-        '- Electricity: ₹6,000',
+        '- Electricity: $6,000',
         '',
         'Paid:',
-        '- House Rent: ₹18,000 (Ref: UTR9988)',
+        '- House Rent: $18,000 (Ref: UTR9988)',
       ].join('\n'),
+    );
+    expect(formatNoteShareSummary(note, shareEntries, 'INR')).toContain(
+      'Total: ₹24,000 | Paid: ₹18,000 (75%) | Pending: ₹6,000',
     );
     expect(formatNoteShareSummary(note, [])).toBe('January Spends\nNo items yet.');
   });
 
   it('calculates allocated vs unallocated and over-budget amounts when budgetPaise is set', () => {
-    const budgetedNote: MoneyNote = { ...note, budgetPaise: 5000000 }; // ₹50,000
-    const summary = getNoteSummary(budgetedNote, entries); // ₹12,000 active (₹10,000 paid, ₹2,000 pending)
+    const budgetedNote: MoneyNote = { ...note, budgetPaise: 5000000 }; // $50,000
+    const summary = getNoteSummary(budgetedNote, entries); // $12,000 active ($10,000 paid, $2,000 pending)
 
     expect(summary.budgetPaise).toBe(5000000);
-    expect(summary.unallocatedPaise).toBe(3800000); // ₹38,000 left
-    expect(summary.remainingToSpendPaise).toBe(4000000); // ₹40,000 cash left
+    expect(summary.unallocatedPaise).toBe(3800000); // $38,000 left
+    expect(summary.remainingToSpendPaise).toBe(4000000); // $40,000 cash left
 
-    const overBudgetNote: MoneyNote = { ...note, budgetPaise: 1000000 }; // ₹10,000
+    const overBudgetNote: MoneyNote = { ...note, budgetPaise: 1000000 }; // $10,000
     const overSummary = getNoteSummary(overBudgetNote, entries);
-    expect(overSummary.unallocatedPaise).toBe(-200000); // -₹2,000 over
+    expect(overSummary.unallocatedPaise).toBe(-200000); // -$2,000 over
     expect(formatNoteShareSummary(budgetedNote, entries)).toContain(
-      'Amount in: ₹50,000 | Planned: ₹12,000 | Left: ₹38,000',
+      'Amount in: $50,000 | Planned: $12,000 | Left: $38,000',
     );
   });
 
