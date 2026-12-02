@@ -50,7 +50,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build-android-prod": "npx eas-cli@latest build --platform android --profile production --local"
   },
   "private": true,
   "allowScripts": {
