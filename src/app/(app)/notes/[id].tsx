@@ -131,7 +131,7 @@ export default function NoteDetailScreen() {
 
   const launchGenericUpi = useCallback(
     async (entry: MoneyEntry) => {
-      const didOpen = await openUpiPayment(entry, note?.title ?? 'Money Tracker');
+      const didOpen = await openUpiPayment(entry, note?.title ?? 'Chit Note');
       if (!didOpen) {
         Alert.alert(
           'No UPI app found',
@@ -148,7 +148,7 @@ export default function NoteDetailScreen() {
   const handlePickUpiApp = useCallback(
     async (app: UpiApp) => {
       if (!payingEntry) return;
-      const didOpen = await openUpiPaymentWithApp(payingEntry, note?.title ?? 'Money Tracker', app);
+      const didOpen = await openUpiPaymentWithApp(payingEntry, note?.title ?? 'Chit Note', app);
       if (!didOpen) {
         Alert.alert('Could not open app', `${app.name} did not respond. Try another UPI app.`);
         return;

@@ -75,9 +75,9 @@ export default function HomeScreen() {
   );
 
   const avatarInitial = useMemo(() => {
-    if (user?.isGuest) return 'M';
+    if (user?.isGuest) return 'C';
     const trimmed = user?.displayName?.trim();
-    return trimmed ? trimmed[0].toUpperCase() : 'M';
+    return trimmed ? trimmed[0].toUpperCase() : 'C';
   }, [user?.displayName, user?.isGuest]);
 
   const handleLinkGoogle = useCallback(async () => {
@@ -319,7 +319,7 @@ export default function HomeScreen() {
               <View style={styles.headerContent}>
                 <Text style={styles.eyebrow}>{user?.isGuest ? 'LOCAL MODE' : 'WELCOME BACK'}</Text>
                 <Text style={styles.title} numberOfLines={1}>
-                  {user?.isGuest ? 'Money Tracker' : user?.displayName?.trim() || 'Money Tracker'}
+                  {user?.isGuest ? 'Chit Note' : user?.displayName?.trim() || 'Chit Note'}
                 </Text>
               </View>
 

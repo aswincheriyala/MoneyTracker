@@ -65,7 +65,7 @@ export default function WelcomeScreen() {
             <View style={styles.markLineShort} />
             <View style={styles.markLineLong} />
           </View>
-          <Text style={styles.brandName}>MONEY TRACKER</Text>
+          <Text style={styles.brandName}>CHIT NOTE</Text>
         </View>
 
         {/* Focused Hero + Single Visual Preview */}

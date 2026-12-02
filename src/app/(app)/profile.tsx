@@ -40,9 +40,9 @@ export default function ProfileScreen() {
   );
 
   const avatarInitial = useMemo(() => {
-    if (isGuest) return 'M';
+    if (isGuest) return 'C';
     const trimmed = user?.displayName?.trim();
-    return trimmed ? trimmed[0].toUpperCase() : 'M';
+    return trimmed ? trimmed[0].toUpperCase() : 'C';
   }, [isGuest, user?.displayName]);
 
   const formattedLastSync = useMemo(() => {
@@ -173,7 +173,7 @@ export default function ProfileScreen() {
           </View>
           <View style={styles.profileMeta}>
             <Text style={styles.name} numberOfLines={1}>
-              {isGuest ? 'Local Notebook' : user?.displayName?.trim() || 'Money Tracker User'}
+              {isGuest ? 'Local Notebook' : user?.displayName?.trim() || 'Chit Note User'}
             </Text>
             <Text style={styles.email} numberOfLines={1}>
               {isGuest ? 'Saved on this device only' : user?.email || 'Google account'}

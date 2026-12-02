@@ -105,7 +105,7 @@ export async function detectInstalledUpiApps(): Promise<UpiApp[]> {
  */
 export function buildUpiUri(entry: MoneyEntry, noteTitle: string): string {
   const recipient = entry.recipientUpiId?.trim();
-  const payeeName = noteTitle || 'Money Tracker';
+  const payeeName = noteTitle || 'Chit Note';
   const description = `${payeeName} - ${entry.title}`.slice(0, 80);
   const ref = (entry.paymentReference ?? entry.id).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 35);
 
