@@ -55,3 +55,22 @@ export interface SavedUpiContact {
   label?: string;
   hasCustomLabel: boolean;
 }
+
+export type TextNoteColor = 'default' | 'pine' | 'sand' | 'clay';
+export type TextNoteSortOption = 'updated' | 'created' | 'title' | 'words';
+export type TextNoteFilter = 'all' | 'pinned' | 'archived';
+
+export interface TextNote {
+  id: string;
+  userId: string;
+  title: string;
+  content: string;
+  contentFormat: 'plain';
+  tags: string[];
+  isPinned: boolean;
+  isArchived: boolean;
+  colorKey?: TextNoteColor;
+  wordCount: number;
+  createdAt: string;
+  updatedAt: string;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LocalData, PendingChange } from '@/lib/guest-migration';
-import type { MoneyEntry, MoneyNote } from '@/types/finance';
+import type { MoneyEntry, MoneyNote, TextNote } from '@/types/finance';
 import {
   buildSyncBatch,
   getSyncRetryDelayMs,
@@ -89,5 +89,34 @@ describe('sync helpers', () => {
     expect(getSyncRetryDelayMs(2)).toBe(60_000);
     expect(getSyncRetryDelayMs(3)).toBe(300_000);
     expect(getSyncRetryDelayMs(10)).toBe(300_000);
+  });
+
+  it('batches text note upserts and deletes cleanly', () => {
+    const makeText = (id: string, title: string, updatedAt: string): TextNote => ({
+      id,
+      userId: 'user-1',
+      title,
+      content: 'Body',
+      contentFormat: 'plain',
+      tags: [],
+      isPinned: false,
+      isArchived: false,
+      wordCount: 1,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt,
+    });
+    const remoteText = [makeText('tn-del', 'Old', '2026-01-01T00:00:00.000Z')];
+    const batch = buildSyncBatch(
+      [
+        { id: 't1', kind: 'upsert-text-note', textNote: makeText('tn-new', 'Fresh', '2026-01-02T00:00:00.000Z') },
+        { id: 't2', kind: 'delete-text-note', textNoteId: 'tn-del', deletedAt: '2026-01-03T00:00:00.000Z' },
+      ],
+      [],
+      [],
+      remoteText,
+    );
+
+    expect(batch.textNotesToUpsert.map((n) => n.title)).toEqual(['Fresh']);
+    expect(batch.textNoteIdsToDelete).toEqual(['tn-del']);
   });
 });

@@ -1,11 +1,13 @@
 import type { LocalData, PendingChange } from '@/lib/guest-migration';
-import type { MoneyEntry, MoneyNote } from '@/types/finance';
+import type { MoneyEntry, MoneyNote, TextNote } from '@/types/finance';
 
 export interface SyncBatch {
   notesToUpsert: MoneyNote[];
   entriesToUpsert: MoneyEntry[];
+  textNotesToUpsert: TextNote[];
   entryIdsToDelete: string[];
   noteIdsToDelete: string[];
+  textNoteIdsToDelete: string[];
 }
 
 const RETRY_DELAYS_MS = [10_000, 30_000, 60_000, 300_000];
@@ -23,21 +25,27 @@ export function buildSyncBatch(
   changes: PendingChange[],
   remoteNotes: MoneyNote[],
   remoteEntries: MoneyEntry[],
+  remoteTextNotes: TextNote[] = [],
 ): SyncBatch {
   const remoteNoteMap = new Map(remoteNotes.map((note) => [note.id, note]));
   const remoteEntryMap = new Map(remoteEntries.map((entry) => [entry.id, entry]));
+  const remoteTextNoteMap = new Map(remoteTextNotes.map((note) => [note.id, note]));
   const latestChanges = new Map<string, PendingChange>();
 
   for (const change of changes) {
-    const entityId =
-      'note' in change
-        ? change.note.id
-        : 'noteId' in change
-          ? change.noteId
-          : 'entry' in change
-            ? change.entry.id
-            : change.entryId;
-    latestChanges.set(`${change.kind.includes('note') ? 'note' : 'entry'}:${entityId}`, change);
+    if (change.kind === 'upsert-text-note') {
+      latestChanges.set(`text-note:${change.textNote.id}`, change);
+    } else if (change.kind === 'delete-text-note') {
+      latestChanges.set(`text-note:${change.textNoteId}`, change);
+    } else if ('note' in change) {
+      latestChanges.set(`note:${change.note.id}`, change);
+    } else if ('noteId' in change) {
+      latestChanges.set(`note:${change.noteId}`, change);
+    } else if ('entry' in change) {
+      latestChanges.set(`entry:${change.entry.id}`, change);
+    } else {
+      latestChanges.set(`entry:${change.entryId}`, change);
+    }
   }
 
   const deletedNoteIds = new Set<string>();
@@ -45,6 +53,8 @@ export function buildSyncBatch(
   const notesToUpsert: MoneyNote[] = [];
   const entryIdsToDelete: string[] = [];
   const entriesToUpsert: MoneyEntry[] = [];
+  const textNotesToUpsert: TextNote[] = [];
+  const textNoteIdsToDelete: string[] = [];
 
   for (const change of latestChanges.values()) {
     if (change.kind === 'delete-note') {
@@ -73,14 +83,26 @@ export function buildSyncBatch(
       if (!serverEntry || change.entry.updatedAt >= serverEntry.updatedAt) {
         entriesToUpsert.push(change.entry);
       }
+    } else if (change.kind === 'upsert-text-note') {
+      const serverTextNote = remoteTextNoteMap.get(change.textNote.id);
+      if (!serverTextNote || change.textNote.updatedAt >= serverTextNote.updatedAt) {
+        textNotesToUpsert.push(change.textNote);
+      }
+    } else if (change.kind === 'delete-text-note') {
+      const serverTextNote = remoteTextNoteMap.get(change.textNoteId);
+      if (serverTextNote && change.deletedAt >= serverTextNote.updatedAt) {
+        textNoteIdsToDelete.push(change.textNoteId);
+      }
     }
   }
 
   return {
     notesToUpsert,
     entriesToUpsert,
+    textNotesToUpsert,
     entryIdsToDelete,
     noteIdsToDelete,
+    textNoteIdsToDelete,
   };
 }
 
@@ -88,7 +110,7 @@ export function buildSyncBatch(
  * Merges fresh remote data with any local edits made while the sync request was in flight.
  */
 export function reconcileRemoteWithPending(
-  remoteData: { notes: MoneyNote[]; entries: MoneyEntry[] },
+  remoteData: { notes: MoneyNote[]; entries: MoneyEntry[]; textNotes?: TextNote[] },
   latestData: LocalData,
   syncedChangeIds: Set<string>,
   syncedAt = new Date().toISOString(),
@@ -96,16 +118,25 @@ export function reconcileRemoteWithPending(
   const remainingChanges = latestData.changes.filter((change) => !syncedChangeIds.has(change.id));
   const pendingNoteIds = new Set<string>();
   const pendingEntryIds = new Set<string>();
+  const pendingTextNoteIds = new Set<string>();
   const deletedNoteIds = new Set<string>();
   const deletedEntryIds = new Set<string>();
+  const deletedTextNoteIds = new Set<string>();
 
   for (const change of remainingChanges) {
-    if ('note' in change) pendingNoteIds.add(change.note.id);
-    else if ('noteId' in change) {
+    if (change.kind === 'upsert-text-note') {
+      pendingTextNoteIds.add(change.textNote.id);
+    } else if (change.kind === 'delete-text-note') {
+      pendingTextNoteIds.add(change.textNoteId);
+      deletedTextNoteIds.add(change.textNoteId);
+    } else if ('note' in change) {
+      pendingNoteIds.add(change.note.id);
+    } else if ('noteId' in change) {
       pendingNoteIds.add(change.noteId);
       deletedNoteIds.add(change.noteId);
-    } else if ('entry' in change) pendingEntryIds.add(change.entry.id);
-    else {
+    } else if ('entry' in change) {
+      pendingEntryIds.add(change.entry.id);
+    } else {
       pendingEntryIds.add(change.entryId);
       deletedEntryIds.add(change.entryId);
     }
@@ -113,6 +144,7 @@ export function reconcileRemoteWithPending(
 
   const noteMap = new Map(remoteData.notes.map((note) => [note.id, note]));
   const entryMap = new Map(remoteData.entries.map((entry) => [entry.id, entry]));
+  const textNoteMap = new Map((remoteData.textNotes ?? []).map((note) => [note.id, note]));
 
   for (const note of latestData.notes) {
     if (pendingNoteIds.has(note.id)) noteMap.set(note.id, note);
@@ -120,12 +152,17 @@ export function reconcileRemoteWithPending(
   for (const entry of latestData.entries) {
     if (pendingEntryIds.has(entry.id)) entryMap.set(entry.id, entry);
   }
+  for (const textNote of latestData.textNotes ?? []) {
+    if (pendingTextNoteIds.has(textNote.id)) textNoteMap.set(textNote.id, textNote);
+  }
   for (const noteId of deletedNoteIds) noteMap.delete(noteId);
   for (const entryId of deletedEntryIds) entryMap.delete(entryId);
+  for (const textNoteId of deletedTextNoteIds) textNoteMap.delete(textNoteId);
 
   return {
     notes: [...noteMap.values()],
     entries: [...entryMap.values()],
+    textNotes: [...textNoteMap.values()],
     changes: remainingChanges,
     lastSyncedAt: syncedAt,
   };

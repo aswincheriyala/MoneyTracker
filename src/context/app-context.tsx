@@ -15,7 +15,8 @@ import {
   getSyncRetryDelayMs,
   reconcileRemoteWithPending,
 } from '@/lib/sync-helpers';
-import { AppUser, EntryStatus, MoneyEntry, MoneyNote } from '@/types/finance';
+import { countWords, getDisplayNoteTitle, normalizeTag } from '@/lib/text-notes';
+import { AppUser, EntryStatus, MoneyEntry, MoneyNote, TextNote, TextNoteColor } from '@/types/finance';
 
 const STORAGE_KEY = 'moneytracker:data:v2';
 const LEGACY_STORAGE_KEY = 'moneytracker:data:v1';
@@ -54,6 +55,47 @@ type SupabaseEntry = {
   created_at: string;
   updated_at: string;
 };
+
+type SupabaseTextNote = {
+  id: string;
+  user_id: string;
+  title: string;
+  content: string;
+  content_format?: string | null;
+  tags?: string[] | null;
+  is_pinned?: boolean | null;
+  is_archived?: boolean | null;
+  color_key?: string | null;
+  word_count?: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+function isMissingTextNotesTable(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === 'PGRST205' ||
+    error.code === '42P01' ||
+    Boolean(error.message?.includes('text_notes'))
+  );
+}
+
+function textNoteToSupabase(note: TextNote) {
+  return {
+    id: note.id,
+    user_id: note.userId,
+    title: note.title,
+    content: note.content,
+    content_format: note.contentFormat,
+    tags: note.tags,
+    is_pinned: note.isPinned,
+    is_archived: note.isArchived,
+    color_key: note.colorKey ?? null,
+    word_count: note.wordCount,
+    created_at: note.createdAt,
+    updated_at: note.updatedAt,
+  };
+}
 
 function noteToSupabase(note: MoneyNote, includeBudget = true) {
   return {
@@ -106,7 +148,15 @@ function parseUpiLabels(raw: string | null): Record<string, string> {
   }
 }
 
-async function readRemoteData(userId: string): Promise<{ notes: MoneyNote[]; entries: MoneyEntry[] }> {
+async function readRemoteData(
+  userId: string,
+  fallbackTextNotes: TextNote[] = [],
+): Promise<{
+  notes: MoneyNote[];
+  entries: MoneyEntry[];
+  textNotes: TextNote[];
+  textNotesAvailable: boolean;
+}> {
   if (!supabase) throw new Error('Supabase is not configured.');
 
   const { data: noteData, error: noteError } = await supabase
@@ -121,29 +171,73 @@ async function readRemoteData(userId: string): Promise<{ notes: MoneyNote[]; ent
     .eq('user_id', userId);
   if (entryError) throw entryError;
 
+  let textNotes = fallbackTextNotes;
+  let textNotesAvailable = true;
+  const { data: textNoteData, error: textNoteError } = await supabase
+    .from('text_notes')
+    .select('*')
+    .eq('user_id', userId);
+  if (textNoteError) {
+    if (isMissingTextNotesTable(textNoteError)) {
+      textNotesAvailable = false;
+    } else {
+      throw textNoteError;
+    }
+  } else {
+    textNotes = (textNoteData ?? []).map(mapSupabaseTextNote);
+  }
+
   return {
     notes: (noteData ?? []).map(mapSupabaseNote),
     entries: (entryData ?? []).map(mapSupabaseEntry),
+    textNotes,
+    textNotesAvailable,
   };
 }
 
-async function syncLocalData(userId: string, localData: LocalData): Promise<{ notes: MoneyNote[]; entries: MoneyEntry[] }> {
+async function syncLocalData(
+  userId: string,
+  localData: LocalData,
+): Promise<{
+  notes: MoneyNote[];
+  entries: MoneyEntry[];
+  textNotes: TextNote[];
+  textNotesSynced: boolean;
+}> {
   if (!supabase) throw new Error('Supabase is not configured.');
 
-  const remoteData = await readRemoteData(userId);
-  const { notesToUpsert, entriesToUpsert, entryIdsToDelete, noteIdsToDelete } = buildSyncBatch(
+  const fallbackTextNotes = localData.textNotes ?? [];
+  const remoteData = await readRemoteData(userId, fallbackTextNotes);
+  const {
+    notesToUpsert,
+    entriesToUpsert,
+    textNotesToUpsert,
+    entryIdsToDelete,
+    noteIdsToDelete,
+    textNoteIdsToDelete,
+  } = buildSyncBatch(
     localData.changes,
     remoteData.notes,
     remoteData.entries,
+    remoteData.textNotes,
   );
 
-  if (
-    notesToUpsert.length === 0 &&
-    entriesToUpsert.length === 0 &&
-    entryIdsToDelete.length === 0 &&
-    noteIdsToDelete.length === 0
-  ) {
-    return remoteData;
+  const hasMoneyOps =
+    notesToUpsert.length > 0 ||
+    entriesToUpsert.length > 0 ||
+    entryIdsToDelete.length > 0 ||
+    noteIdsToDelete.length > 0;
+  const hasTextOps =
+    remoteData.textNotesAvailable &&
+    (textNotesToUpsert.length > 0 || textNoteIdsToDelete.length > 0);
+
+  if (!hasMoneyOps && !hasTextOps) {
+    return {
+      notes: remoteData.notes,
+      entries: remoteData.entries,
+      textNotes: remoteData.textNotes,
+      textNotesSynced: remoteData.textNotesAvailable,
+    };
   }
 
   if (notesToUpsert.length > 0) {
@@ -183,7 +277,43 @@ async function syncLocalData(userId: string, localData: LocalData): Promise<{ no
     if (error) throw error;
   }
 
-  return readRemoteData(userId);
+  let textNotesSynced = remoteData.textNotesAvailable;
+  if (remoteData.textNotesAvailable) {
+    if (textNotesToUpsert.length > 0) {
+      const { error } = await supabase
+        .from('text_notes')
+        .upsert(textNotesToUpsert.map(textNoteToSupabase));
+      if (error) {
+        if (isMissingTextNotesTable(error)) {
+          textNotesSynced = false;
+        } else {
+          throw error;
+        }
+      }
+    }
+    if (textNotesSynced && textNoteIdsToDelete.length > 0) {
+      const { error } = await supabase
+        .from('text_notes')
+        .delete()
+        .in('id', textNoteIdsToDelete)
+        .eq('user_id', userId);
+      if (error) {
+        if (isMissingTextNotesTable(error)) {
+          textNotesSynced = false;
+        } else {
+          throw error;
+        }
+      }
+    }
+  }
+
+  const latest = await readRemoteData(userId, fallbackTextNotes);
+  return {
+    notes: latest.notes,
+    entries: latest.entries,
+    textNotes: textNotesSynced ? latest.textNotes : fallbackTextNotes,
+    textNotesSynced: textNotesSynced && latest.textNotesAvailable,
+  };
 }
 
 function mapSupabaseNote(note: SupabaseNote): MoneyNote {
@@ -213,10 +343,32 @@ function mapSupabaseEntry(entry: SupabaseEntry): MoneyEntry {
   };
 }
 
+function mapSupabaseTextNote(note: SupabaseTextNote): TextNote {
+  const color = note.color_key;
+  const colorKey: TextNoteColor =
+    color === 'pine' || color === 'sand' || color === 'clay' ? color : 'default';
+  return {
+    id: note.id,
+    userId: note.user_id,
+    title: note.title ?? '',
+    content: note.content ?? '',
+    contentFormat: 'plain',
+    tags: Array.isArray(note.tags) ? note.tags.map(normalizeTag).filter(Boolean) : [],
+    isPinned: Boolean(note.is_pinned),
+    isArchived: Boolean(note.is_archived),
+    colorKey,
+    wordCount:
+      typeof note.word_count === 'number' ? note.word_count : countWords(note.content ?? ''),
+    createdAt: note.created_at,
+    updatedAt: note.updated_at,
+  };
+}
+
 interface AppContextValue {
   user: AppUser | null;
   notes: MoneyNote[];
   entries: MoneyEntry[];
+  textNotes: TextNote[];
   upiLabels: Record<string, string>;
   loading: boolean;
   syncing: boolean;
@@ -236,6 +388,18 @@ interface AppContextValue {
   cloneEntry: (entryId: string) => Promise<MoneyEntry>;
   togglePaidStatus: (entryId: string, confirmed: boolean, paymentReference?: string) => Promise<void>;
   setEntriesPaidStatus: (entryIds: string[], confirmed: boolean) => Promise<void>;
+  createTextNote: (
+    input?: Partial<Pick<TextNote, 'title' | 'content' | 'tags' | 'isPinned' | 'colorKey'>>,
+  ) => Promise<TextNote>;
+  updateTextNote: (
+    noteId: string,
+    patch: Partial<
+      Pick<TextNote, 'title' | 'content' | 'tags' | 'isPinned' | 'isArchived' | 'colorKey'>
+    >,
+  ) => Promise<void>;
+  deleteTextNote: (noteId: string) => Promise<void>;
+  deleteTextNotes: (noteIds: string[]) => Promise<void>;
+  cloneTextNote: (noteId: string) => Promise<TextNote>;
   signIn: () => Promise<void>;
   continueAsGuest: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -250,6 +414,7 @@ function parseLocalData(raw: string | null): LocalData {
   return {
     notes: parsed.notes ?? [],
     entries: parsed.entries ?? [],
+    textNotes: parsed.textNotes ?? [],
     changes: parsed.changes ?? [],
     lastSyncedAt: parsed.lastSyncedAt,
   };
@@ -259,6 +424,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [notes, setNotes] = useState<MoneyNote[]>([]);
   const [entries, setEntries] = useState<MoneyEntry[]>([]);
+  const [textNotes, setTextNotes] = useState<TextNote[]>([]);
   const [upiLabels, setUpiLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -288,11 +454,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyLocalData = useCallback((nextData: LocalData) => {
-    dataRef.current = nextData;
-    setNotes(nextData.notes);
-    setEntries(nextData.entries);
-    setLastSyncedAt(nextData.lastSyncedAt);
-    setPendingChangeCount(nextData.changes.length);
+    const normalized: LocalData = {
+      ...nextData,
+      textNotes: nextData.textNotes ?? [],
+    };
+    dataRef.current = normalized;
+    setNotes(normalized.notes);
+    setEntries(normalized.entries);
+    setTextNotes(normalized.textNotes ?? []);
+    setLastSyncedAt(normalized.lastSyncedAt);
+    setPendingChangeCount(normalized.changes.length);
   }, []);
 
   const persistLocalData = useCallback(
@@ -321,8 +492,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         while (shouldContinue) {
           queuedSyncRef.current = false;
           const startingData = dataRef.current;
-          const startingChangeIds = new Set(startingData.changes.map((change) => change.id));
           const remoteData = await syncLocalData(targetUserId, startingData);
+          const startingChangeIds = new Set(
+            startingData.changes
+              .filter(
+                (change) =>
+                  remoteData.textNotesSynced ||
+                  (change.kind !== 'upsert-text-note' && change.kind !== 'delete-text-note'),
+              )
+              .map((change) => change.id),
+          );
           const nextData = reconcileRemoteWithPending(
             remoteData,
             dataRef.current,
@@ -614,6 +793,153 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const deleteNote = useCallback(async (noteId: string) => {
     await deleteNotes([noteId]);
   }, [deleteNotes]);
+
+  const createTextNote = useCallback(
+    async (
+      input: Partial<Pick<TextNote, 'title' | 'content' | 'tags' | 'isPinned' | 'colorKey'>> = {},
+    ) => {
+      if (!user) {
+        throw new Error('Sign in to continue.');
+      }
+      const timestamp = new Date().toISOString();
+      const content = input.content ?? '';
+      const cleanTags = Array.from(
+        new Set((input.tags ?? []).map(normalizeTag).filter(Boolean)),
+      );
+      const textNote: TextNote = {
+        id: makeId(),
+        userId: user.id,
+        title: input.title?.trim() ?? '',
+        content,
+        contentFormat: 'plain',
+        tags: cleanTags,
+        isPinned: Boolean(input.isPinned),
+        isArchived: false,
+        colorKey: input.colorKey ?? 'default',
+        wordCount: countWords(content),
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      const current = dataRef.current;
+      await saveLocalData({
+        ...current,
+        textNotes: [textNote, ...(current.textNotes ?? [])],
+        changes: [...current.changes, { id: makeId(), kind: 'upsert-text-note', textNote }],
+      });
+      return textNote;
+    },
+    [saveLocalData, user],
+  );
+
+  const updateTextNote = useCallback(
+    async (
+      noteId: string,
+      patch: Partial<
+        Pick<TextNote, 'title' | 'content' | 'tags' | 'isPinned' | 'isArchived' | 'colorKey'>
+      >,
+    ) => {
+      if (!user) {
+        throw new Error('Sign in to continue.');
+      }
+      const current = dataRef.current;
+      const currentTextNotes = current.textNotes ?? [];
+      const existing = currentTextNotes.find((note) => note.id === noteId);
+      if (!existing) throw new Error('Note not found.');
+
+      const nextContent = patch.content !== undefined ? patch.content : existing.content;
+      const nextTags =
+        patch.tags !== undefined
+          ? Array.from(new Set(patch.tags.map(normalizeTag).filter(Boolean)))
+          : existing.tags;
+
+      const updated: TextNote = {
+        ...existing,
+        ...patch,
+        title: patch.title !== undefined ? patch.title : existing.title,
+        content: nextContent,
+        tags: nextTags,
+        wordCount: countWords(nextContent),
+        updatedAt: new Date().toISOString(),
+      };
+      await saveLocalData({
+        ...current,
+        textNotes: currentTextNotes.map((item) => (item.id === noteId ? updated : item)),
+        changes: [...current.changes, { id: makeId(), kind: 'upsert-text-note', textNote: updated }],
+      });
+    },
+    [saveLocalData, user],
+  );
+
+  const deleteTextNotes = useCallback(
+    async (noteIds: string[]) => {
+      if (!user) {
+        throw new Error('Sign in to continue.');
+      }
+      const selectedIds = new Set(noteIds);
+      if (selectedIds.size === 0) return;
+      const current = dataRef.current;
+      const currentTextNotes = current.textNotes ?? [];
+      const removed = currentTextNotes.filter((note) => selectedIds.has(note.id));
+      if (removed.length === 0) return;
+      const timestamp = new Date().toISOString();
+      const changes: PendingChange[] = removed.map((note) => ({
+        id: makeId(),
+        kind: 'delete-text-note',
+        textNoteId: note.id,
+        deletedAt: timestamp,
+      }));
+      await saveLocalData({
+        ...current,
+        textNotes: currentTextNotes.filter((note) => !selectedIds.has(note.id)),
+        changes: [...current.changes, ...changes],
+      });
+    },
+    [saveLocalData, user],
+  );
+
+  const deleteTextNote = useCallback(
+    async (noteId: string) => {
+      await deleteTextNotes([noteId]);
+    },
+    [deleteTextNotes],
+  );
+
+  const cloneTextNote = useCallback(
+    async (noteId: string) => {
+      if (!user) {
+        throw new Error('Sign in to continue.');
+      }
+      const current = dataRef.current;
+      const currentTextNotes = current.textNotes ?? [];
+      const original = currentTextNotes.find((note) => note.id === noteId);
+      if (!original) throw new Error('Note not found.');
+
+      const timestamp = new Date().toISOString();
+      const copyTitle = original.title.trim()
+        ? `${original.title.trim()} (Copy)`
+        : `${getDisplayNoteTitle(original)} (Copy)`;
+      const duplicated: TextNote = {
+        ...original,
+        id: makeId(),
+        userId: user.id,
+        title: copyTitle,
+        isPinned: false,
+        isArchived: false,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      await saveLocalData({
+        ...current,
+        textNotes: [duplicated, ...currentTextNotes],
+        changes: [
+          ...current.changes,
+          { id: makeId(), kind: 'upsert-text-note', textNote: duplicated },
+        ],
+      });
+      return duplicated;
+    },
+    [saveLocalData, user],
+  );
 
   const cloneNote = useCallback(async (noteId: string, title?: string, budgetPaise?: number) => {
     const current = dataRef.current;
@@ -916,6 +1242,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       user,
       notes,
       entries,
+      textNotes,
       upiLabels,
       loading,
       syncing,
@@ -935,12 +1262,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       cloneEntry,
       setEntriesPaidStatus,
       togglePaidStatus,
+      createTextNote,
+      updateTextNote,
+      deleteTextNote,
+      deleteTextNotes,
+      cloneTextNote,
       signIn,
       continueAsGuest,
       signOut,
       syncData,
     }),
-    [createEntry, createNote, cloneEntry, cloneNote, continueAsGuest, deleteEntries, deleteEntry, deleteNote, deleteNotes, entries, initialSyncing, lastSyncedAt, loading, notes, pendingChangeCount, setEntriesPaidStatus, setUpiLabel, signIn, signOut, syncData, syncing, togglePaidStatus, updateEntry, updateNote, upiLabels, user],
+    [createEntry, createNote, createTextNote, cloneEntry, cloneNote, cloneTextNote, continueAsGuest, deleteEntries, deleteEntry, deleteNote, deleteNotes, deleteTextNote, deleteTextNotes, entries, initialSyncing, lastSyncedAt, loading, notes, pendingChangeCount, setEntriesPaidStatus, setUpiLabel, signIn, signOut, syncData, syncing, textNotes, togglePaidStatus, updateEntry, updateNote, updateTextNote, upiLabels, user],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

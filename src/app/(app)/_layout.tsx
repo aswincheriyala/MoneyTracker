@@ -25,13 +25,19 @@ export default function AppLayout() {
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.canvas } }}>
-      <Stack.Screen name="index" />
+      <Stack.Screen name="(tabs)" />
       <Stack.Screen
         name="notes/[id]"
         options={{
           headerShown: true,
           title: 'Note',
           ...headerOptions,
+        }}
+      />
+      <Stack.Screen
+        name="write/[id]"
+        options={{
+          headerShown: false,
         }}
       />
       <Stack.Screen

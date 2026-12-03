@@ -84,3 +84,34 @@ $$ language plpgsql security definer;
 create trigger on_auth_user_created
 after insert on auth.users
 for each row execute procedure public.handle_new_user();
+
+-- Scalable Text Notes (Notes tab)
+create table if not exists public.text_notes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  title text not null default '',
+  content text not null default '',
+  content_format text not null default 'plain',
+  tags text[] not null default '{}',
+  is_pinned boolean not null default false,
+  is_archived boolean not null default false,
+  color_key text,
+  word_count integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_text_notes_user_pinned_updated
+  on public.text_notes (user_id, is_archived, is_pinned desc, updated_at desc);
+
+drop trigger if exists set_text_notes_updated_at on public.text_notes;
+create trigger set_text_notes_updated_at
+before update on public.text_notes
+for each row
+execute function public.set_updated_at();
+
+alter table public.text_notes enable row level security;
+
+drop policy if exists "Text notes are private to owner" on public.text_notes;
+create policy "Text notes are private to owner" on public.text_notes
+for all using (auth.uid() = user_id) with check (auth.uid() = user_id);

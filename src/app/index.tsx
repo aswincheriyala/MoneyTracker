@@ -9,5 +9,5 @@ export default function AppIndex() {
     return null;
   }
 
-  return <Redirect href={user ? '/(app)' : '/(auth)'} />;
+  return <Redirect href={user ? '/(app)/(tabs)' : '/(auth)'} />;
 }

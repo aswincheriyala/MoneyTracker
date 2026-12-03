@@ -307,7 +307,7 @@ export default function HomeScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
       <FlatList
         data={filteredNotes}
         keyExtractor={(note) => note.id}
