@@ -6,7 +6,7 @@ import {
   normalizeTag,
 } from '@/lib/text-notes';
 import { TextNote, TextNoteColor } from '@/types/finance';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 

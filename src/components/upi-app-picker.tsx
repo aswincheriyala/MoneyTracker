@@ -1,7 +1,7 @@
 import { AnimatedModal } from '@/components/animated-modal';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { UpiApp } from '@/lib/upi';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';

@@ -3,7 +3,7 @@ import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getNoteSummary } from '@/lib/finance';
 import { MoneyEntry, MoneyNote } from '@/types/finance';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useMemo } from 'react';
 import {
   Pressable,

@@ -7,7 +7,7 @@ import {
   useCurrencyPreference,
 } from '@/lib/currency-preference';
 import { formatCurrency } from '@/lib/finance';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,

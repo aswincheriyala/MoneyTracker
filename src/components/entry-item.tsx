@@ -2,7 +2,7 @@ import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getStatusColor } from '@/lib/finance';
 import { MoneyEntry } from '@/types/finance';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 

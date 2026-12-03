@@ -5,7 +5,7 @@ import { useAppData } from '@/context/app-context';
 import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getNoteSummary } from '@/lib/finance';
 import { ThemePreference, useThemePreference } from '@/lib/theme-preference';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {

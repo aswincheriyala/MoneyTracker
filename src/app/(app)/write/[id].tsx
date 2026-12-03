@@ -9,7 +9,7 @@ import {
   normalizeTag,
 } from '@/lib/text-notes';
 import { TextNoteColor } from '@/types/finance';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {

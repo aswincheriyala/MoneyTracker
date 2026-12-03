@@ -5,7 +5,7 @@ import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { filterAndSortTextNotes, getAllNoteTags } from '@/lib/text-notes';
 import { TextNote, TextNoteFilter, TextNoteSortOption } from '@/types/finance';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {

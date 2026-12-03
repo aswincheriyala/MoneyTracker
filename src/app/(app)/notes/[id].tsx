@@ -6,7 +6,7 @@ import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, formatNoteShareSummary, getNoteSummary, sortEntries } from '@/lib/finance';
 import { detectInstalledUpiApps, openUpiPayment, openUpiPaymentWithApp, UpiApp } from '@/lib/upi';
 import { MoneyEntry } from '@/types/finance';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
