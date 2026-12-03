@@ -8,7 +8,6 @@ import {
 } from '@/lib/currency-preference';
 import { formatCurrency } from '@/lib/finance';
 import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -35,7 +34,6 @@ export default function WelcomeScreen() {
     setBusyAction('guest');
     try {
       await continueAsGuest();
-      router.replace('/(app)');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to start local mode.';
       Alert.alert('Unable to continue', message);
@@ -49,7 +47,6 @@ export default function WelcomeScreen() {
     setBusyAction('google');
     try {
       await signIn();
-      router.replace('/(app)');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to start Google sign-in.';
       Alert.alert('Google sign-in unavailable', message);

@@ -1,4 +1,5 @@
 import { CurrencyPickerModal } from '@/components/currency-picker-modal';
+import { UserAvatar } from '@/components/user-avatar';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { useCurrencyPreference } from '@/lib/currency-preference';
@@ -171,11 +172,11 @@ export default function ProfileScreen() {
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         {/* Horizontal Identity Header */}
         <View style={styles.profileHeader}>
-          <View style={styles.avatarRing}>
-            <View style={styles.avatar} accessibilityElementsHidden>
-              <Text style={styles.avatarText}>{avatarInitial}</Text>
-            </View>
-          </View>
+          <UserAvatar
+            uri={isGuest ? undefined : user?.avatarUrl}
+            fallbackText={avatarInitial}
+            size={58}
+          />
           <View style={styles.profileMeta}>
             <Text style={styles.name} numberOfLines={1}>
               {isGuest ? 'Local Notebook' : user?.displayName?.trim() || 'Chit Note User'}
@@ -416,25 +417,6 @@ const makeStyles = (theme: MoneyThemeColors) =>
       alignItems: 'center',
       gap: 16,
       paddingVertical: 4,
-    },
-    avatarRing: {
-      padding: 3,
-      borderRadius: 36,
-      borderWidth: 1.5,
-      borderColor: theme.pine,
-    },
-    avatar: {
-      width: 58,
-      height: 58,
-      borderRadius: 29,
-      backgroundColor: theme.pine,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    avatarText: {
-      color: theme.surface,
-      fontWeight: '800',
-      fontSize: 24,
     },
     profileMeta: {
       flex: 1,

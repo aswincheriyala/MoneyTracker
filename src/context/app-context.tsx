@@ -476,7 +476,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               id: activeUser.id,
               email: activeUser.email ?? 'unknown@example.com',
               displayName: activeUser.user_metadata?.full_name ?? activeUser.email ?? 'User',
-              avatarUrl: activeUser.user_metadata?.avatar_url,
+              avatarUrl: activeUser.user_metadata?.avatar_url ?? activeUser.user_metadata?.picture,
               isGuest: false,
             };
             let stored = await AsyncStorage.getItem(accountStorageKey(appUser.id));
@@ -843,7 +843,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         id: sessionUser.id,
         email: sessionUser.email ?? 'unknown@example.com',
         displayName: sessionUser.user_metadata?.full_name ?? sessionUser.email ?? 'User',
-        avatarUrl: sessionUser.user_metadata?.avatar_url,
+        avatarUrl: sessionUser.user_metadata?.avatar_url ?? sessionUser.user_metadata?.picture,
         isGuest: false,
       };
 
@@ -870,6 +870,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await AsyncStorage.removeItem(GUEST_MODE_KEY);
 
       initialSyncDoneRef.current = true;
+      setInitialSyncing(true);
       userRef.current = appUser;
       upiLabelsRef.current = mergedLabels;
       setUpiLabels(mergedLabels);
@@ -881,6 +882,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (error) {
         console.warn('Post-sign-in sync failed', error);
         scheduleRetry();
+      } finally {
+        setInitialSyncing(false);
       }
     }
   }, [applyLocalData, performSync, scheduleRetry]);

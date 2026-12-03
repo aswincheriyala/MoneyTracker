@@ -1,6 +1,7 @@
 import { AnimatedModal } from '@/components/animated-modal';
 import { NoteCard } from '@/components/note-card';
 import { SyncLoader } from '@/components/sync-loader';
+import { UserAvatar } from '@/components/user-avatar';
 import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { useCurrencyPreference } from '@/lib/currency-preference';
@@ -327,14 +328,16 @@ export default function HomeScreen() {
               </View>
 
               <Pressable
-                style={({ pressed }) => [styles.avatarRing, pressed && styles.pressed]}
+                style={({ pressed }) => [pressed && styles.pressed]}
                 onPress={() => router.push('/(app)/profile')}
                 accessibilityRole="button"
                 accessibilityLabel="Open profile"
               >
-                <View style={styles.profileButton}>
-                  <Text style={styles.profileText}>{avatarInitial}</Text>
-                </View>
+                <UserAvatar
+                  uri={user?.isGuest ? undefined : user?.avatarUrl}
+                  fallbackText={avatarInitial}
+                  size={38}
+                />
               </Pressable>
             </View>
 
@@ -352,6 +355,14 @@ export default function HomeScreen() {
                   <Text style={styles.summarySecondaryLabel}>NOTES</Text>
                   <Text style={styles.summarySecondaryValue}>{notes.length}</Text>
                 </View>
+              </View>
+            )}
+
+            {/* Initial Cloud Sync Status Banner when cached/local notes exist */}
+            {initialSyncing && notes.length > 0 && (
+              <View style={styles.syncingBanner}>
+                <ActivityIndicator size="small" color={theme.pine} />
+                <Text style={styles.syncingBannerText}>Syncing your notes from cloud…</Text>
               </View>
             )}
 
@@ -477,9 +488,7 @@ export default function HomeScreen() {
         }
         ListEmptyComponent={
           initialSyncing && !hasSearchQuery ? (
-            <View style={styles.emptyState}>
-              <SyncLoader />
-            </View>
+            <SyncLoader />
           ) : (
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}>
@@ -708,25 +717,6 @@ const makeStyles = (theme: MoneyThemeColors) =>
       color: theme.ink,
       letterSpacing: -0.6,
     },
-    avatarRing: {
-      padding: 2.5,
-      borderRadius: 24,
-      borderWidth: 1.5,
-      borderColor: theme.pine,
-    },
-    profileButton: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
-      backgroundColor: theme.pine,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    profileText: {
-      color: theme.surface,
-      fontWeight: '800',
-      fontSize: 15,
-    },
 
     /* Summary Strip */
     summaryStrip: {
@@ -793,6 +783,23 @@ const makeStyles = (theme: MoneyThemeColors) =>
     },
 
     /* Guest Backup Banner */
+    syncingBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: theme.surface,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.line,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      marginBottom: 14,
+    },
+    syncingBannerText: {
+      color: theme.ink,
+      fontSize: 13,
+      fontWeight: '600',
+    },
     backupBanner: {
       flexDirection: 'row',
       alignItems: 'center',
