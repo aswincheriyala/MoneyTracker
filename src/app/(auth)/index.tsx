@@ -29,7 +29,6 @@ import Animated, {
   withDelay,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -155,8 +154,8 @@ export default function WelcomeScreen() {
     }
     if (reduceMotion) return;
     cardPulse.value = withSequence(
-      withTiming(0.985, { duration: 110, easing: Easing.out(Easing.quad) }),
-      withSpring(1, { damping: 14, stiffness: 220 }),
+      withTiming(0.988, { duration: 110, easing: Easing.out(Easing.quad) }),
+      withTiming(1, { duration: 220, easing: Easing.bezier(0.22, 1, 0.36, 1) }),
     );
   }, [cardPulse, currency.code, reduceMotion]);
 
@@ -441,12 +440,16 @@ export default function WelcomeScreen() {
               ]}
               onPressIn={() => {
                 if (!isDisabled && !reduceMotion) {
-                  guestScale.set(withSpring(0.975, { damping: 16, stiffness: 320 }));
+                  guestScale.set(
+                    withTiming(0.98, { duration: 120, easing: Easing.out(Easing.cubic) }),
+                  );
                 }
               }}
               onPressOut={() => {
                 if (!reduceMotion) {
-                  guestScale.set(withSpring(1, { damping: 14, stiffness: 260 }));
+                  guestScale.set(
+                    withTiming(1, { duration: 180, easing: Easing.bezier(0.22, 1, 0.36, 1) }),
+                  );
                 }
               }}
               onPress={() => void handleContinueAsGuest()}
@@ -473,12 +476,16 @@ export default function WelcomeScreen() {
               ]}
               onPressIn={() => {
                 if (!isDisabled && !reduceMotion) {
-                  googleScale.set(withSpring(0.975, { damping: 16, stiffness: 320 }));
+                  googleScale.set(
+                    withTiming(0.98, { duration: 120, easing: Easing.out(Easing.cubic) }),
+                  );
                 }
               }}
               onPressOut={() => {
                 if (!reduceMotion) {
-                  googleScale.set(withSpring(1, { damping: 14, stiffness: 260 }));
+                  googleScale.set(
+                    withTiming(1, { duration: 180, easing: Easing.bezier(0.22, 1, 0.36, 1) }),
+                  );
                 }
               }}
               onPress={() => void handleGoogleSignIn()}
