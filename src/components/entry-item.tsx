@@ -1,5 +1,6 @@
 import {
   getCardElevation,
+  getNeonGlow,
   MoneyThemeColors,
   Radii,
   useMoneyTheme,
@@ -57,13 +58,14 @@ export function EntryItem({
   const statusBg = isPaid
     ? theme.incomeSoft
     : isCancelled
-      ? theme.expenseSoft
-      : theme.warningSoft;
-  const stripeColor = isPaid
-    ? theme.incomeBright
+      ? theme.errorSoft
+      : theme.expenseSoft;
+  const statusBorder = isPaid
+    ? theme.incomeBorder
     : isCancelled
-      ? theme.expenseBright
-      : theme.warning;
+      ? theme.errorBorder
+      : theme.expenseBorder;
+  const stripeColor = isPaid ? theme.income : isCancelled ? theme.error : theme.expense;
   const statusIcon = isPaid ? 'check' : isCancelled ? 'slash' : 'clock';
 
   const paidDateLabel = isPaid ? formatPaidDate(entry.paidAt) : null;
@@ -84,11 +86,16 @@ export function EntryItem({
       <View style={[styles.statusStripe, { backgroundColor: stripeColor }]} />
 
       <View style={styles.inner}>
-        {/* Title + Leading Status Badge + Amount */}
+        {/* Title + Status Icon Badge + Semantic Amount */}
         <View style={styles.headerRow}>
           <View style={styles.titleRow}>
-            <View style={[styles.statusIconCircle, { backgroundColor: statusBg }]}>
-              <Feather name={statusIcon} size={15} color={statusColor} />
+            <View
+              style={[
+                styles.statusIconCircle,
+                { backgroundColor: statusBg, borderColor: statusBorder, borderWidth: 1 },
+              ]}
+            >
+              <Feather name={statusIcon} size={14} color={statusColor} />
             </View>
             <View style={styles.titleBlock}>
               <Text style={[styles.title, isPaid && styles.titlePaid]} numberOfLines={2}>
@@ -101,13 +108,13 @@ export function EntryItem({
                     : 'Paid'
                   : isCancelled
                     ? 'Cancelled'
-                    : 'Awaiting payment'}
+                    : 'Payment due'}
               </Text>
             </View>
           </View>
 
           <View style={styles.amountBlock}>
-            <Text style={[styles.amount, isPaid && styles.amountPaid]}>
+            <Text style={[styles.amount, { color: isPaid ? theme.income : theme.expense }]}>
               {formatCurrency(entry.amountPaise, currency.code)}
             </Text>
             {selectionMode ? (
@@ -115,7 +122,12 @@ export function EntryItem({
                 {selected && <Feather name="check" size={13} color={theme.onPrimary} />}
               </View>
             ) : (
-              <View style={[styles.statusBadge, { backgroundColor: statusBg }]}>
+              <View
+                style={[
+                  styles.statusBadge,
+                  { backgroundColor: statusBg, borderColor: statusBorder, borderWidth: 1 },
+                ]}
+              >
                 <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
                 <Text style={[styles.statusText, { color: statusColor }]}>{entry.status}</Text>
               </View>
@@ -252,6 +264,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
       borderColor: theme.primary,
       borderWidth: 1.5,
       backgroundColor: theme.primarySoft,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.28)', 12) : {}),
     },
     statusStripe: {
       width: 4,
@@ -308,14 +321,10 @@ const makeStyles = (theme: MoneyThemeColors) =>
       gap: 5,
     },
     amount: {
-      color: theme.textPrimary,
       fontSize: 17,
       fontWeight: '800',
       fontVariant: ['tabular-nums'],
       letterSpacing: -0.3,
-    },
-    amountPaid: {
-      color: theme.income,
     },
     statusBadge: {
       flexDirection: 'row',
@@ -359,6 +368,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       alignItems: 'center',
       gap: 4,
       backgroundColor: theme.infoSoft,
+      borderWidth: 1,
+      borderColor: theme.infoBorder,
       borderRadius: Radii.pill,
       paddingHorizontal: 9,
       paddingVertical: 4,
@@ -430,6 +441,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       paddingVertical: 7,
       borderRadius: Radii.pill,
       backgroundColor: theme.incomeSoft,
+      borderWidth: 1,
+      borderColor: theme.incomeBorder,
     },
     markPaidText: {
       color: theme.income,
@@ -444,6 +457,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
       borderRadius: Radii.pill,
       paddingHorizontal: 13,
       paddingVertical: 7.5,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.35)', 10) : {}),
     },
     payText: {
       color: theme.onPrimary,

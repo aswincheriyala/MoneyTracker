@@ -616,6 +616,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       backgroundColor: theme.gradients.heroNotesFallback,
       experimental_backgroundImage: theme.gradients.heroNotes,
       borderRadius: Radii.hero,
+      borderWidth: 1,
+      borderColor: theme.notesBorder,
       paddingVertical: 15,
       paddingHorizontal: 14,
       ...getCardElevation(theme, 'hero'),

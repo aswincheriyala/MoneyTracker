@@ -1,4 +1,4 @@
-import { getCardElevation, useMoneyTheme } from '@/constants/money-theme';
+import { getCardElevation, getNeonGlow, useMoneyTheme } from '@/constants/money-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { Tabs } from 'expo-router';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -13,14 +13,14 @@ export default function AppTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme.primary,
+        tabBarActiveTintColor: theme.mode === 'dark' ? theme.primaryText : theme.primary,
         tabBarInactiveTintColor: theme.textTertiary,
         tabBarHideOnKeyboard: true,
         tabBarStyle: {
-          backgroundColor: theme.surface,
+          backgroundColor: theme.elevatedSurface,
           borderTopColor: theme.divider,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          height: 60 + bottomInset,
+          borderTopWidth: 1,
+          height: 62 + bottomInset,
           paddingTop: 8,
           paddingBottom: bottomInset,
           ...getCardElevation(theme, 'card'),
@@ -28,8 +28,8 @@ export default function AppTabsLayout() {
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '700',
-          letterSpacing: 0.25,
-          marginTop: 2,
+          letterSpacing: 0.3,
+          marginTop: 3,
         },
       }}
     >
@@ -37,15 +37,24 @@ export default function AppTabsLayout() {
         name="index"
         options={{
           title: 'Money',
-          tabBarActiveTintColor: theme.primary,
+          tabBarActiveTintColor: theme.mode === 'dark' ? theme.primaryText : theme.primary,
           tabBarIcon: ({ color, focused }) => (
             <View
               style={[
                 styles.iconPill,
-                focused && { backgroundColor: theme.primarySoft },
+                focused && {
+                  backgroundColor: theme.primarySoft,
+                  borderColor: theme.primaryBorder,
+                  borderWidth: 1,
+                  ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.34)', 10) : {}),
+                },
               ]}
             >
-              <Feather name="pie-chart" size={18} color={focused ? theme.primary : color} />
+              <Feather
+                name="pie-chart"
+                size={18}
+                color={focused ? (theme.mode === 'dark' ? theme.primaryBright : theme.primary) : color}
+              />
             </View>
           ),
         }}
@@ -54,15 +63,24 @@ export default function AppTabsLayout() {
         name="text-notes"
         options={{
           title: 'Notes',
-          tabBarActiveTintColor: theme.notes,
+          tabBarActiveTintColor: theme.mode === 'dark' ? theme.secondary : theme.notes,
           tabBarIcon: ({ color, focused }) => (
             <View
               style={[
                 styles.iconPill,
-                focused && { backgroundColor: theme.notesSoft },
+                focused && {
+                  backgroundColor: theme.mode === 'dark' ? theme.infoSoft : theme.notesSoft,
+                  borderColor: theme.mode === 'dark' ? theme.infoBorder : theme.notesBorder,
+                  borderWidth: 1,
+                  ...(theme.mode === 'dark' ? getNeonGlow('rgba(34, 211, 238, 0.3)', 10) : {}),
+                },
               ]}
             >
-              <Feather name="file-text" size={18} color={focused ? theme.notes : color} />
+              <Feather
+                name="file-text"
+                size={18}
+                color={focused ? (theme.mode === 'dark' ? theme.secondary : theme.notes) : color}
+              />
             </View>
           ),
         }}
@@ -73,9 +91,9 @@ export default function AppTabsLayout() {
 
 const styles = StyleSheet.create({
   iconPill: {
-    width: 46,
-    height: 28,
-    borderRadius: 14,
+    width: 48,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },

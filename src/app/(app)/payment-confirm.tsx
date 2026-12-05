@@ -1,5 +1,6 @@
 import {
   getCardElevation,
+  getNeonGlow,
   MoneyThemeColors,
   Radii,
   useMoneyTheme,
@@ -151,11 +152,11 @@ export default function PaymentConfirmScreen() {
                 accessibilityRole="button"
               >
                 {submittingChoice === 'paid' ? (
-                  <ActivityIndicator size="small" color={theme.onPrimary} />
+                  <ActivityIndicator size="small" color={theme.onIncomeAction} />
                 ) : (
                   <>
-                    <Feather name="check" size={16} color={theme.onPrimary} />
-                    <Text style={styles.primaryText}>Yes, mark as paid</Text>
+                    <Feather name="check" size={16} color={theme.onIncomeAction} />
+                    <Text style={styles.paidButtonText}>Yes, mark as paid</Text>
                   </>
                 )}
               </Pressable>
@@ -204,10 +205,10 @@ const makeStyles = (theme: MoneyThemeColors) =>
       padding: 20,
     },
     card: {
-      backgroundColor: theme.surface,
+      backgroundColor: theme.elevatedSurface,
       borderRadius: Radii.hero,
       borderWidth: 1,
-      borderColor: theme.divider,
+      borderColor: theme.incomeBorder,
       padding: 24,
       gap: 20,
       width: '100%',
@@ -222,7 +223,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       left: 0,
       right: 0,
       height: 4,
-      backgroundColor: theme.incomeBright,
+      backgroundColor: theme.income,
+      experimental_backgroundImage: theme.gradients.progressIncome,
     },
     iconCircle: {
       width: 58,
@@ -324,11 +326,17 @@ const makeStyles = (theme: MoneyThemeColors) =>
       flexDirection: 'row',
       gap: 8,
       minHeight: 52,
-      backgroundColor: theme.incomeBright,
+      backgroundColor: theme.incomeActionBg,
       paddingHorizontal: 18,
       borderRadius: Radii.lg,
       alignItems: 'center',
       justifyContent: 'center',
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(52, 245, 165, 0.34)', 12) : {}),
+    },
+    paidButtonText: {
+      color: theme.onIncomeAction,
+      fontSize: 15,
+      fontWeight: '800',
     },
     primaryText: {
       color: theme.onPrimary,

@@ -1,6 +1,7 @@
 import { AnimatedProgressBar } from '@/components/animated-progress-bar';
 import {
   getCardElevation,
+  getNeonGlow,
   MoneyThemeColors,
   Radii,
   useMoneyTheme,
@@ -31,12 +32,12 @@ function resolveCardAccent(
   accentIndex?: number,
 ): { color: string; softBg: string } {
   const palette = [
-    { color: theme.primary, softBg: theme.primarySoft },
+    { color: theme.primaryBright, softBg: theme.primarySoft },
     { color: theme.info, softBg: theme.infoSoft },
+    { color: theme.income, softBg: theme.incomeSoft },
+    { color: theme.expense, softBg: theme.expenseSoft },
     { color: theme.notes, softBg: theme.notesSoft },
-    { color: theme.savings, softBg: theme.savingsSoft },
-    { color: theme.expenseBright, softBg: theme.expenseSoft },
-    { color: theme.incomeBright, softBg: theme.incomeSoft },
+    { color: theme.warning, softBg: theme.warningSoft },
   ];
 
   if (typeof accentIndex === 'number') {
@@ -70,10 +71,24 @@ export function NoteCard({
   const paidPercent = Math.min(Math.max(Number(summary.paidPercent) || 0, 0), 100);
   const isCompleted = summary.entryCount > 0 && paidPercent >= 100;
 
+  const hasCustomColor = Boolean(note.colorKey && note.colorKey !== 'default');
+  const customTint = hasCustomColor && note.colorKey ? theme.noteTints[note.colorKey] : null;
   const baseAccent = resolveCardAccent(theme, note.id, accentIndex);
-  const accentColor = isCompleted ? theme.incomeBright : baseAccent.color;
-  const iconBg = isCompleted ? theme.incomeSoft : baseAccent.softBg;
-  const iconColor = isCompleted ? theme.income : baseAccent.color;
+  const accentColor = customTint
+    ? customTint.accent
+    : isCompleted
+      ? theme.income
+      : baseAccent.color;
+  const iconBg = customTint
+    ? customTint.badgeBg
+    : isCompleted
+      ? theme.incomeSoft
+      : baseAccent.softBg;
+  const iconColor = customTint
+    ? customTint.badgeText
+    : isCompleted
+      ? theme.income
+      : baseAccent.color;
 
   return (
     <Pressable
@@ -83,12 +98,12 @@ export function NoteCard({
       onLongPress={onLongPress}
       style={({ pressed }) => [
         styles.card,
+        customTint && { backgroundColor: customTint.background, borderColor: customTint.border },
         selected && styles.selectedCard,
-        isCompleted && !selected && styles.completedCard,
+        isCompleted && !selected && !customTint && styles.completedCard,
         pressed && styles.cardPressed,
       ]}
     >
-      {/* Left semantic accent bar */}
       <View style={[styles.accentStripe, { backgroundColor: accentColor }]} />
 
       <View style={styles.inner}>
@@ -213,11 +228,11 @@ export function NoteCard({
           )}
         </View>
 
-        {/* Colorful Paid vs Pending Metric Tiles */}
+        {/* Mint Income vs Coral Expense Metric Tiles */}
         <View style={styles.paymentRow}>
           <View style={[styles.paymentTile, styles.paidTile]}>
             <View style={styles.paymentLabelRow}>
-              <View style={[styles.dot, { backgroundColor: theme.incomeBright }]} />
+              <View style={[styles.dot, styles.paidDotGlow]} />
               <Text style={styles.paidLabel}>PAID</Text>
             </View>
             <Text style={styles.paidValue} numberOfLines={1}>
@@ -227,8 +242,8 @@ export function NoteCard({
 
           <View style={[styles.paymentTile, styles.pendingTile]}>
             <View style={styles.paymentLabelRow}>
-              <View style={[styles.dot, { backgroundColor: theme.warning }]} />
-              <Text style={styles.pendingLabel}>PENDING</Text>
+              <View style={[styles.dot, styles.pendingDotGlow]} />
+              <Text style={styles.pendingLabel}>DUE</Text>
             </View>
             <Text style={styles.pendingValue} numberOfLines={1}>
               {formatCurrency(summary.pendingPaise, currency.code)}
@@ -236,7 +251,7 @@ export function NoteCard({
           </View>
         </View>
 
-        {/* Progress Bar */}
+        {/* Gradient Progress Bar */}
         <View style={styles.progressSection}>
           <View style={styles.progressHeader}>
             <Text style={styles.progressTitle}>Settlement progress</Text>
@@ -247,7 +262,11 @@ export function NoteCard({
 
           <AnimatedProgressBar
             percent={paidPercent}
-            fillColor={isCompleted ? theme.incomeBright : accentColor}
+            fillColor={isCompleted ? theme.income : accentColor}
+            fillGradient={
+              isCompleted ? theme.gradients.progressIncome : undefined
+            }
+            glow={theme.mode === 'dark'}
             height={7}
           />
         </View>
@@ -276,12 +295,13 @@ const makeStyles = (theme: MoneyThemeColors) =>
       borderColor: theme.primary,
       borderWidth: 1.5,
       backgroundColor: theme.primarySoft,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.25)', 14) : {}),
     },
     completedCard: {
-      borderColor: theme.incomeSoft,
+      borderColor: theme.incomeBorder,
     },
     accentStripe: {
-      width: 4.5,
+      width: 4,
     },
     inner: {
       flex: 1,
@@ -335,6 +355,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       alignItems: 'center',
       gap: 3,
       backgroundColor: theme.incomeSoft,
+      borderWidth: 1,
+      borderColor: theme.incomeBorder,
       paddingHorizontal: 7,
       paddingVertical: 2,
       borderRadius: Radii.pill,
@@ -390,7 +412,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
       color: theme.textTertiary,
       fontSize: 10.5,
       fontWeight: '700',
-      letterSpacing: 0.85,
+      letterSpacing: 0.9,
     },
     total: {
       color: theme.textPrimary,
@@ -447,25 +469,38 @@ const makeStyles = (theme: MoneyThemeColors) =>
     paymentTile: {
       flex: 1,
       borderRadius: Radii.md,
+      borderWidth: 1,
       paddingHorizontal: 12,
       paddingVertical: 10,
       gap: 3,
     },
     paidTile: {
       backgroundColor: theme.incomeSoft,
+      experimental_backgroundImage: theme.gradients.incomeTint,
+      borderColor: theme.incomeBorder,
     },
     pendingTile: {
-      backgroundColor: theme.warningSoft,
+      backgroundColor: theme.expenseSoft,
+      experimental_backgroundImage: theme.gradients.expenseTint,
+      borderColor: theme.expenseBorder,
     },
     paymentLabelRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
+      gap: 6,
     },
     dot: {
-      width: 6.5,
-      height: 6.5,
+      width: 7,
+      height: 7,
       borderRadius: 3.5,
+    },
+    paidDotGlow: {
+      backgroundColor: theme.income,
+      ...(theme.mode === 'dark' ? getNeonGlow(theme.income, 6) : {}),
+    },
+    pendingDotGlow: {
+      backgroundColor: theme.expense,
+      ...(theme.mode === 'dark' ? getNeonGlow(theme.expense, 6) : {}),
     },
     paidLabel: {
       color: theme.income,
@@ -474,7 +509,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
       letterSpacing: 0.7,
     },
     pendingLabel: {
-      color: theme.warning,
+      color: theme.expense,
       fontSize: 10,
       fontWeight: '800',
       letterSpacing: 0.7,

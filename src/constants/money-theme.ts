@@ -22,23 +22,30 @@ export type ThemeGradients = {
   expenseTint: string;
   pendingTint: string;
   notesTint: string;
+  progressIncome: string;
+  progressPrimary: string;
 };
 
 export type MoneyThemeColors = {
   mode: 'light' | 'dark';
 
-  // Core Semantic Tokens
+  // Brand Identity
   primary: string;
   primaryPressed: string;
+  primaryBright: string;
+  primaryDeep: string;
   primaryText: string;
   primarySoft: string;
+  primaryBorder: string;
   onPrimary: string;
 
   secondary: string;
   secondarySoft: string;
   onSecondary: string;
 
+  // Surface Hierarchy
   background: string;
+  secondaryBackground: string;
   surface: string;
   elevatedSurface: string;
   surfaceSoft: string;
@@ -46,40 +53,50 @@ export type MoneyThemeColors = {
   inputBorder: string;
   divider: string;
 
+  // Financial Semantics
   income: string;
   incomeBright: string;
   incomeSoft: string;
+  incomeBorder: string;
+  incomeActionBg: string;
+  onIncomeAction: string;
 
   expense: string;
   expenseBright: string;
   expenseSoft: string;
+  expenseBorder: string;
 
   savings: string;
   savingsSoft: string;
 
+  // Notes & Accents
   notes: string;
   notesPressed: string;
   notesSoft: string;
+  notesBorder: string;
 
   warning: string;
   warningSoft: string;
+  warningBorder: string;
   success: string;
   successSoft: string;
   error: string;
   errorSoft: string;
+  errorBorder: string;
   info: string;
   infoSoft: string;
+  infoBorder: string;
+  neonBlue: string;
+  neonPink: string;
 
+  // Text & Structural
   textPrimary: string;
   textSecondary: string;
   textTertiary: string;
   icon: string;
   overlay: string;
 
-  // Semantic Borders & On-Gradient Surface Tokens
-  incomeBorder: string;
-  warningBorder: string;
-  errorBorder: string;
+  // On-Hero Surface Tokens
   onHero: string;
   onHeroMuted: string;
   heroPositive: string;
@@ -87,12 +104,12 @@ export type MoneyThemeColors = {
   heroInfo: string;
   heroDangerText: string;
 
-  // Expressive Gradients & Series
+  // Gradients & Data Palette
   gradients: ThemeGradients;
   chartPalette: readonly [string, string, string, string, string, string];
   noteTints: Record<TextNoteColor, NoteTintTokens>;
 
-  // Backwards-compatible semantic aliases
+  // Compatibility Aliases
   canvas: string;
   ink: string;
   muted: string;
@@ -110,280 +127,316 @@ export type MoneyThemeColors = {
   dangerSoft: string;
 };
 
+const DarkMoneyTheme: MoneyThemeColors = {
+  mode: 'dark',
+
+  primary: '#7C3AED',
+  primaryPressed: '#6D28D9',
+  primaryBright: '#8B5CF6',
+  primaryDeep: '#312E81',
+  primaryText: '#C4B5FD',
+  primarySoft: 'rgba(139, 92, 246, 0.16)',
+  primaryBorder: 'rgba(168, 85, 247, 0.45)',
+  onPrimary: '#FFFFFF',
+
+  secondary: '#22D3EE',
+  secondarySoft: 'rgba(34, 211, 238, 0.14)',
+  onSecondary: '#080B14',
+
+  background: '#080B14',
+  secondaryBackground: '#0D1220',
+  surface: '#121A2A',
+  elevatedSurface: '#192337',
+  surfaceSoft: '#162033',
+  inputBg: '#0D1322',
+  inputBorder: '#25334A',
+  divider: '#25334A',
+
+  income: '#34F5A5',
+  incomeBright: '#10B981',
+  incomeSoft: 'rgba(52, 245, 165, 0.11)',
+  incomeBorder: 'rgba(52, 245, 165, 0.32)',
+  incomeActionBg: '#34F5A5',
+  onIncomeAction: '#052419',
+
+  expense: '#FF647C',
+  expenseBright: '#F472B6',
+  expenseSoft: 'rgba(255, 100, 124, 0.12)',
+  expenseBorder: 'rgba(255, 100, 124, 0.34)',
+
+  savings: '#34F5A5',
+  savingsSoft: 'rgba(52, 245, 165, 0.12)',
+
+  notes: '#A855F7',
+  notesPressed: '#9333EA',
+  notesSoft: 'rgba(168, 85, 247, 0.15)',
+  notesBorder: 'rgba(168, 85, 247, 0.36)',
+
+  warning: '#FF9F43',
+  warningSoft: 'rgba(255, 159, 67, 0.12)',
+  warningBorder: 'rgba(255, 159, 67, 0.34)',
+  success: '#34F5A5',
+  successSoft: 'rgba(52, 245, 165, 0.12)',
+  error: '#FF647C',
+  errorSoft: 'rgba(255, 100, 124, 0.13)',
+  errorBorder: 'rgba(255, 100, 124, 0.36)',
+  info: '#22D3EE',
+  infoSoft: 'rgba(34, 211, 238, 0.13)',
+  infoBorder: 'rgba(34, 211, 238, 0.34)',
+  neonBlue: '#3B82F6',
+  neonPink: '#F472B6',
+
+  textPrimary: '#F3F6FF',
+  textSecondary: '#9AA8C7',
+  textTertiary: '#637396',
+  icon: '#CBD5F0',
+  overlay: 'rgba(4, 6, 13, 0.78)',
+
+  onHero: '#FFFFFF',
+  onHeroMuted: '#C7D2FE',
+  heroPositive: '#34F5A5',
+  heroWarning: '#FF9F43',
+  heroInfo: '#22D3EE',
+  heroDangerText: '#FF8DA1',
+
+  gradients: {
+    heroFinance:
+      'radial-gradient(circle at 86% 14%, rgba(34, 211, 238, 0.22) 0%, rgba(168, 85, 247, 0.18) 38%, rgba(8, 11, 20, 0) 74%), linear-gradient(135deg, #2E1065 0%, #312E81 52%, #131B36 100%)',
+    heroFinanceFallback: '#271E5C',
+    heroNotes:
+      'radial-gradient(circle at 84% 18%, rgba(168, 85, 247, 0.22) 0%, rgba(8, 11, 20, 0) 70%), linear-gradient(135deg, #1E133A 0%, #151C36 100%)',
+    heroNotesFallback: '#1E133A',
+    heroAuth:
+      'radial-gradient(circle at 82% 14%, rgba(139, 92, 246, 0.28) 0%, rgba(34, 211, 238, 0.14) 44%, rgba(8, 11, 20, 0) 76%), linear-gradient(145deg, #1E1B4B 0%, #2B1754 56%, #121A2A 100%)',
+    heroAuthFallback: '#21194A',
+    incomeTint:
+      'linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(52, 245, 165, 0.05) 100%)',
+    expenseTint:
+      'linear-gradient(135deg, rgba(255, 100, 124, 0.16) 0%, rgba(244, 114, 182, 0.06) 100%)',
+    pendingTint:
+      'linear-gradient(135deg, rgba(255, 159, 67, 0.15) 0%, rgba(255, 100, 124, 0.06) 100%)',
+    notesTint:
+      'linear-gradient(135deg, rgba(139, 92, 246, 0.16) 0%, rgba(168, 85, 247, 0.05) 100%)',
+    progressIncome: 'linear-gradient(90deg, #10B981 0%, #34F5A5 100%)',
+    progressPrimary: 'linear-gradient(90deg, #8B5CF6 0%, #22D3EE 100%)',
+  },
+
+  chartPalette: ['#8B5CF6', '#34F5A5', '#22D3EE', '#FF647C', '#A855F7', '#FF9F43'],
+
+  noteTints: {
+    default: {
+      background: '#121A2A',
+      border: '#25334A',
+      accent: '#8B5CF6',
+      badgeBg: 'rgba(139, 92, 246, 0.16)',
+      badgeText: '#C4B5FD',
+    },
+    pine: {
+      background: '#0E1F21',
+      border: '#1D3E3D',
+      accent: '#34F5A5',
+      badgeBg: 'rgba(52, 245, 165, 0.14)',
+      badgeText: '#6EE7B7',
+    },
+    sand: {
+      background: '#1E1814',
+      border: '#3E3121',
+      accent: '#FF9F43',
+      badgeBg: 'rgba(255, 159, 67, 0.15)',
+      badgeText: '#FDBA74',
+    },
+    clay: {
+      background: '#201420',
+      border: '#44243A',
+      accent: '#FF647C',
+      badgeBg: 'rgba(255, 100, 124, 0.15)',
+      badgeText: '#FDA4AF',
+    },
+    lavender: {
+      background: '#19142E',
+      border: '#35285F',
+      accent: '#A855F7',
+      badgeBg: 'rgba(168, 85, 247, 0.18)',
+      badgeText: '#D8B4FE',
+    },
+    sky: {
+      background: '#0F1C2B',
+      border: '#1E3C57',
+      accent: '#22D3EE',
+      badgeBg: 'rgba(34, 211, 238, 0.15)',
+      badgeText: '#67E8F9',
+    },
+  },
+
+  canvas: '#080B14',
+  ink: '#F3F6FF',
+  muted: '#9AA8C7',
+  quiet: '#637396',
+  line: '#25334A',
+  pine: '#8B5CF6',
+  pinePressed: '#7C3AED',
+  clay: '#FF647C',
+  sand: '#FF9F43',
+  paid: '#34F5A5',
+  paidSoft: 'rgba(52, 245, 165, 0.11)',
+  pending: '#FF647C',
+  pendingSoft: 'rgba(255, 100, 124, 0.12)',
+  danger: '#FF647C',
+  dangerSoft: 'rgba(255, 100, 124, 0.13)',
+};
+
 const LightMoneyTheme: MoneyThemeColors = {
   mode: 'light',
 
-  primary: '#4F46E5',
-  primaryPressed: '#4338CA',
-  primaryText: '#4338CA',
-  primarySoft: '#EEF2FF',
+  primary: '#7C3AED',
+  primaryPressed: '#6D28D9',
+  primaryBright: '#8B5CF6',
+  primaryDeep: '#312E81',
+  primaryText: '#6D28D9',
+  primarySoft: '#F3EEFF',
+  primaryBorder: 'rgba(124, 58, 237, 0.28)',
   onPrimary: '#FFFFFF',
 
-  secondary: '#0EA5E9',
-  secondarySoft: '#E0F2FE',
+  secondary: '#0891B2',
+  secondarySoft: '#ECFEFF',
   onSecondary: '#FFFFFF',
 
-  background: '#F4F6FC',
+  background: '#F6F8FE',
+  secondaryBackground: '#EEF2FC',
   surface: '#FFFFFF',
   elevatedSurface: '#FFFFFF',
-  surfaceSoft: '#EAEEFA',
+  surfaceSoft: '#EEF1FB',
   inputBg: '#F8FAFF',
-  inputBorder: '#DCE2F2',
-  divider: '#E2E7F4',
+  inputBorder: '#DCE3F5',
+  divider: '#E2E8F6',
 
   income: '#059669',
   incomeBright: '#10B981',
   incomeSoft: '#ECFDF5',
+  incomeBorder: '#A7F3D0',
+  incomeActionBg: '#047857',
+  onIncomeAction: '#FFFFFF',
 
   expense: '#E11D48',
-  expenseBright: '#F43F5E',
-  expenseSoft: '#FFF1F2',
+  expenseBright: '#FF647C',
+  expenseSoft: '#FFF1F4',
+  expenseBorder: '#FECDD6',
 
-  savings: '#F59E0B',
-  savingsSoft: '#FEF3C7',
+  savings: '#059669',
+  savingsSoft: '#ECFDF5',
 
-  notes: '#7C3AED',
-  notesPressed: '#6D28D9',
-  notesSoft: '#F3EEFF',
+  notes: '#8B5CF6',
+  notesPressed: '#7C3AED',
+  notesSoft: '#F5F3FF',
+  notesBorder: '#DDD6FE',
 
-  warning: '#D97706',
-  warningSoft: '#FFFBEB',
+  warning: '#EA580C',
+  warningSoft: '#FFF7ED',
+  warningBorder: '#FED7AA',
   success: '#059669',
   successSoft: '#ECFDF5',
   error: '#E11D48',
-  errorSoft: '#FFF1F2',
-  info: '#0284C7',
-  infoSoft: '#E0F2FE',
+  errorSoft: '#FFF1F4',
+  errorBorder: '#FECDD6',
+  info: '#0891B2',
+  infoSoft: '#ECFEFF',
+  infoBorder: '#A5F3FC',
+  neonBlue: '#2563EB',
+  neonPink: '#DB2777',
 
-  textPrimary: '#111834',
-  textSecondary: '#5B647D',
-  textTertiary: '#8D96AE',
+  textPrimary: '#0F172A',
+  textSecondary: '#52607D',
+  textTertiary: '#8592AE',
   icon: '#475569',
-  overlay: 'rgba(15, 23, 42, 0.48)',
+  overlay: 'rgba(8, 11, 20, 0.52)',
 
-  incomeBorder: '#BDEFD9',
-  warningBorder: '#FDE68A',
-  errorBorder: '#FECDD3',
   onHero: '#FFFFFF',
-  onHeroMuted: '#E0E7FF',
-  heroPositive: '#6EE7B7',
-  heroWarning: '#FDE68A',
-  heroInfo: '#BAE6FD',
+  onHeroMuted: '#DDD6FE',
+  heroPositive: '#34F5A5',
+  heroWarning: '#FF9F43',
+  heroInfo: '#22D3EE',
   heroDangerText: '#FECDD3',
 
   gradients: {
-    heroFinance: 'linear-gradient(135deg, #3730A3 0%, #5B21B6 55%, #0284C7 115%)',
-    heroFinanceFallback: '#4338CA',
-    heroNotes: 'linear-gradient(135deg, #6D28D9 0%, #4F46E5 62%, #7C3AED 100%)',
+    heroFinance:
+      'radial-gradient(circle at 86% 14%, rgba(34, 211, 238, 0.25) 0%, rgba(168, 85, 247, 0.18) 38%, rgba(49, 46, 129, 0) 74%), linear-gradient(135deg, #4C1D95 0%, #312E81 55%, #1E3A8A 115%)',
+    heroFinanceFallback: '#4C1D95',
+    heroNotes:
+      'radial-gradient(circle at 85% 18%, rgba(168, 85, 247, 0.22) 0%, rgba(49, 46, 129, 0) 70%), linear-gradient(135deg, #6D28D9 0%, #4338CA 100%)',
     heroNotesFallback: '#6D28D9',
-    heroAuth: 'linear-gradient(145deg, #312E81 0%, #4F46E5 58%, #7C3AED 100%)',
+    heroAuth:
+      'radial-gradient(circle at 80% 12%, rgba(34, 211, 238, 0.2) 0%, rgba(168, 85, 247, 0.18) 42%, rgba(49, 46, 129, 0) 75%), linear-gradient(145deg, #312E81 0%, #5B21B6 60%, #4338CA 100%)',
     heroAuthFallback: '#4338CA',
     incomeTint: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)',
-    expenseTint: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)',
-    pendingTint: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
+    expenseTint: 'linear-gradient(135deg, #FFF1F4 0%, #FFE4EC 100%)',
+    pendingTint: 'linear-gradient(135deg, #FFF7ED 0%, #FFEDD5 100%)',
     notesTint: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)',
+    progressIncome: 'linear-gradient(90deg, #059669 0%, #34F5A5 100%)',
+    progressPrimary: 'linear-gradient(90deg, #7C3AED 0%, #06B6D4 100%)',
   },
 
-  chartPalette: ['#4F46E5', '#10B981', '#0EA5E9', '#F43F5E', '#8B5CF6', '#F59E0B'],
+  chartPalette: ['#7C3AED', '#10B981', '#06B6D4', '#FF647C', '#A855F7', '#FF9F43'],
 
   noteTints: {
     default: {
       background: '#FFFFFF',
-      border: '#E2E7F4',
-      accent: '#6366F1',
-      badgeBg: '#EEF2FF',
-      badgeText: '#4338CA',
+      border: '#E2E8F6',
+      accent: '#7C3AED',
+      badgeBg: '#F3EEFF',
+      badgeText: '#6D28D9',
     },
     pine: {
       background: '#F0FDF8',
-      border: '#BDEFD9',
+      border: '#BDF0DA',
       accent: '#10B981',
       badgeBg: '#D1FAE5',
       badgeText: '#047857',
     },
     sand: {
-      background: '#FFFDF2',
-      border: '#FDE68A',
-      accent: '#F59E0B',
-      badgeBg: '#FEF3C7',
-      badgeText: '#B45309',
+      background: '#FFF8F1',
+      border: '#FED7AA',
+      accent: '#FF9F43',
+      badgeBg: '#FFEDD5',
+      badgeText: '#C2410C',
     },
     clay: {
-      background: '#FFF5F6',
-      border: '#FECDD3',
-      accent: '#F43F5E',
-      badgeBg: '#FFE4E6',
+      background: '#FFF4F6',
+      border: '#FECDD6',
+      accent: '#FF647C',
+      badgeBg: '#FFE4EC',
       badgeText: '#BE123C',
     },
     lavender: {
       background: '#F7F4FF',
       border: '#DDD6FE',
-      accent: '#8B5CF6',
+      accent: '#A855F7',
       badgeBg: '#EDE9FE',
       badgeText: '#6D28D9',
     },
     sky: {
-      background: '#F2FAFF',
-      border: '#BAE6FD',
-      accent: '#0EA5E9',
-      badgeBg: '#E0F2FE',
-      badgeText: '#0369A1',
+      background: '#F0FCFF',
+      border: '#A5F3FC',
+      accent: '#06B6D4',
+      badgeBg: '#CFFAFE',
+      badgeText: '#0E7490',
     },
   },
 
-  canvas: '#F4F6FC',
-  ink: '#111834',
-  muted: '#5B647D',
-  quiet: '#8D96AE',
-  line: '#E2E7F4',
-  pine: '#4F46E5',
-  pinePressed: '#4338CA',
-  clay: '#F43F5E',
-  sand: '#F59E0B',
+  canvas: '#F6F8FE',
+  ink: '#0F172A',
+  muted: '#52607D',
+  quiet: '#8592AE',
+  line: '#E2E8F6',
+  pine: '#7C3AED',
+  pinePressed: '#6D28D9',
+  clay: '#FF647C',
+  sand: '#FF9F43',
   paid: '#059669',
   paidSoft: '#ECFDF5',
-  pending: '#D97706',
-  pendingSoft: '#FFFBEB',
+  pending: '#E11D48',
+  pendingSoft: '#FFF1F4',
   danger: '#E11D48',
-  dangerSoft: '#FFF1F2',
-};
-
-const DarkMoneyTheme: MoneyThemeColors = {
-  mode: 'dark',
-
-  primary: '#6366F1',
-  primaryPressed: '#4F46E5',
-  primaryText: '#A5B4FC',
-  primarySoft: '#1E2449',
-  onPrimary: '#FFFFFF',
-
-  secondary: '#38BDF8',
-  secondarySoft: '#122940',
-  onSecondary: '#081421',
-
-  background: '#0B101D',
-  surface: '#131B2E',
-  elevatedSurface: '#1B253E',
-  surfaceSoft: '#1D2742',
-  inputBg: '#0F1626',
-  inputBorder: '#2A3758',
-  divider: '#24304E',
-
-  income: '#34D399',
-  incomeBright: '#10B981',
-  incomeSoft: '#102D27',
-
-  expense: '#FB7185',
-  expenseBright: '#F43F5E',
-  expenseSoft: '#331825',
-
-  savings: '#FBBF24',
-  savingsSoft: '#302312',
-
-  notes: '#A78BFA',
-  notesPressed: '#8B5CF6',
-  notesSoft: '#241B44',
-
-  warning: '#FBBF24',
-  warningSoft: '#302312',
-  success: '#34D399',
-  successSoft: '#102D27',
-  error: '#FB7185',
-  errorSoft: '#331825',
-  info: '#38BDF8',
-  infoSoft: '#122940',
-
-  textPrimary: '#F1F5FF',
-  textSecondary: '#9CA8C7',
-  textTertiary: '#687699',
-  icon: '#CBD5F0',
-  overlay: 'rgba(3, 6, 15, 0.72)',
-
-  incomeBorder: '#1E463C',
-  warningBorder: '#4D3B1B',
-  errorBorder: '#52253A',
-  onHero: '#FFFFFF',
-  onHeroMuted: '#DDD6FE',
-  heroPositive: '#6EE7B7',
-  heroWarning: '#FBBF24',
-  heroInfo: '#BAE6FD',
-  heroDangerText: '#FECDD3',
-
-  gradients: {
-    heroFinance: 'linear-gradient(135deg, #272262 0%, #3E1F74 56%, #0D3C61 115%)',
-    heroFinanceFallback: '#272262',
-    heroNotes: 'linear-gradient(135deg, #351D69 0%, #242161 100%)',
-    heroNotesFallback: '#351D69',
-    heroAuth: 'linear-gradient(145deg, #1A1747 0%, #2D2670 60%, #441D7A 100%)',
-    heroAuthFallback: '#2D2670',
-    incomeTint: 'linear-gradient(135deg, #102A24 0%, #11352D 100%)',
-    expenseTint: 'linear-gradient(135deg, #2E1621 0%, #3C1B2A 100%)',
-    pendingTint: 'linear-gradient(135deg, #2B2011 0%, #382811 100%)',
-    notesTint: 'linear-gradient(135deg, #20183B 0%, #2B1F4E 100%)',
-  },
-
-  chartPalette: ['#818CF8', '#34D399', '#38BDF8', '#FB7185', '#A78BFA', '#FBBF24'],
-
-  noteTints: {
-    default: {
-      background: '#131B2E',
-      border: '#253252',
-      accent: '#818CF8',
-      badgeBg: '#1E2449',
-      badgeText: '#A5B4FC',
-    },
-    pine: {
-      background: '#112521',
-      border: '#1E463C',
-      accent: '#34D399',
-      badgeBg: '#16382F',
-      badgeText: '#6EE7B7',
-    },
-    sand: {
-      background: '#241D12',
-      border: '#4D3B1B',
-      accent: '#FBBF24',
-      badgeBg: '#382B14',
-      badgeText: '#FDE68A',
-    },
-    clay: {
-      background: '#27151F',
-      border: '#52253A',
-      accent: '#FB7185',
-      badgeBg: '#3D1B2C',
-      badgeText: '#FDA4AF',
-    },
-    lavender: {
-      background: '#1E1835',
-      border: '#3C2E6B',
-      accent: '#A78BFA',
-      badgeBg: '#2C2152',
-      badgeText: '#C4B5FD',
-    },
-    sky: {
-      background: '#122233',
-      border: '#204263',
-      accent: '#38BDF8',
-      badgeBg: '#17314B',
-      badgeText: '#7DD3FC',
-    },
-  },
-
-  canvas: '#0B101D',
-  ink: '#F1F5FF',
-  muted: '#9CA8C7',
-  quiet: '#687699',
-  line: '#24304E',
-  pine: '#6366F1',
-  pinePressed: '#4F46E5',
-  clay: '#FB7185',
-  sand: '#FBBF24',
-  paid: '#34D399',
-  paidSoft: '#102D27',
-  pending: '#FBBF24',
-  pendingSoft: '#302312',
-  danger: '#FB7185',
-  dangerSoft: '#331825',
+  dangerSoft: '#FFF1F4',
 };
 
 export const Radii = {
@@ -405,34 +458,64 @@ export const Space = {
   xxl: 24,
 } as const;
 
-export function getCardElevation(theme: MoneyThemeColors, level: 'subtle' | 'card' | 'hero' = 'card'): ViewStyle {
+export function getCardElevation(
+  theme: MoneyThemeColors,
+  level: 'subtle' | 'card' | 'hero' = 'card',
+): ViewStyle {
   if (theme.mode === 'dark') {
-    return Platform.select<ViewStyle>({
-      ios: {
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: level === 'hero' ? 10 : 4 },
-        shadowOpacity: level === 'hero' ? 0.36 : 0.22,
-        shadowRadius: level === 'hero' ? 18 : 10,
-      },
-      android: {
-        elevation: level === 'hero' ? 8 : level === 'card' ? 3 : 1,
-      },
-      default: {},
-    }) ?? {};
+    const glowColor =
+      level === 'hero'
+        ? 'rgba(139, 92, 246, 0.28)'
+        : level === 'card'
+          ? 'rgba(15, 23, 42, 0.48)'
+          : 'rgba(8, 11, 20, 0.35)';
+    return {
+      boxShadow: [
+        {
+          offsetX: 0,
+          offsetY: level === 'hero' ? 8 : 4,
+          blurRadius: level === 'hero' ? 24 : level === 'card' ? 12 : 8,
+          color: glowColor,
+        },
+      ],
+      ...Platform.select<ViewStyle>({
+        android: { elevation: level === 'hero' ? 8 : level === 'card' ? 3 : 1 },
+        default: {},
+      }),
+    };
   }
 
-  return Platform.select<ViewStyle>({
-    ios: {
-      shadowColor: level === 'hero' ? '#312E81' : '#1E293B',
-      shadowOffset: { width: 0, height: level === 'hero' ? 12 : level === 'card' ? 4 : 2 },
-      shadowOpacity: level === 'hero' ? 0.22 : level === 'card' ? 0.06 : 0.04,
-      shadowRadius: level === 'hero' ? 20 : level === 'card' ? 12 : 6,
-    },
-    android: {
-      elevation: level === 'hero' ? 8 : level === 'card' ? 2 : 1,
-    },
-    default: {},
-  }) ?? {};
+  return {
+    boxShadow: [
+      {
+        offsetX: 0,
+        offsetY: level === 'hero' ? 10 : level === 'card' ? 4 : 2,
+        blurRadius: level === 'hero' ? 24 : level === 'card' ? 12 : 6,
+        color:
+          level === 'hero'
+            ? 'rgba(124, 58, 237, 0.22)'
+            : 'rgba(15, 23, 42, 0.06)',
+      },
+    ],
+    ...Platform.select<ViewStyle>({
+      android: { elevation: level === 'hero' ? 8 : level === 'card' ? 2 : 1 },
+      default: {},
+    }),
+  };
+}
+
+/** Subtle restrained neon glow for focused controls, badges, and key indicators. */
+export function getNeonGlow(color: string, radius = 12): ViewStyle {
+  return {
+    boxShadow: [
+      {
+        offsetX: 0,
+        offsetY: 0,
+        blurRadius: radius,
+        color,
+      },
+    ],
+  };
 }
 
 /** @deprecated Use useMoneyTheme() inside components for dark-mode support. Static light palette kept for module-level usage. */
@@ -441,12 +524,12 @@ export const MoneyTheme = LightMoneyTheme;
 export function getMoneyTheme(
   scheme: 'light' | 'dark' | 'unspecified' | null | undefined,
 ): MoneyThemeColors {
-  return scheme === 'dark' ? DarkMoneyTheme : LightMoneyTheme;
+  return scheme === 'light' ? LightMoneyTheme : DarkMoneyTheme;
 }
 
 export function useMoneyTheme(): MoneyThemeColors {
   const systemScheme = useColorScheme();
   const [preference] = useThemePreference();
   const resolved = preference === 'system' ? systemScheme : preference;
-  return resolved === 'dark' ? DarkMoneyTheme : LightMoneyTheme;
+  return resolved === 'light' ? LightMoneyTheme : DarkMoneyTheme;
 }

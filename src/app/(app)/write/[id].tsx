@@ -607,6 +607,53 @@ export default function WriteNoteScreen() {
             )}
           </View>
 
+          {/* Visible Background Color Choice Row */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="always"
+            contentContainerStyle={styles.inlineColorRow}
+          >
+            {COLOR_OPTIONS.map((option) => {
+              const isSelected = colorKey === option.key;
+              const swatchTint = theme.noteTints[option.key];
+              return (
+                <Pressable
+                  key={option.key}
+                  style={[
+                    styles.inlineColorChip,
+                    {
+                      backgroundColor: swatchTint.background,
+                      borderColor: isSelected ? swatchTint.accent : theme.divider,
+                    },
+                  ]}
+                  onPress={() => handleSelectColor(option.key)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: isSelected }}
+                  accessibilityLabel={`${option.label} background color`}
+                >
+                  <View
+                    style={[
+                      styles.inlineColorDot,
+                      {
+                        backgroundColor:
+                          option.key === 'default' ? theme.textTertiary : swatchTint.accent,
+                      },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.inlineColorText,
+                      isSelected && { color: theme.textPrimary, fontWeight: '800' },
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
           {/* Plain-Text Writing Canvas */}
           <TextInput
             ref={bodyInputRef}
@@ -918,6 +965,31 @@ const makeStyles = (theme: MoneyThemeColors) =>
       color: theme.notes,
       fontSize: 12,
       fontWeight: '700',
+    },
+    inlineColorRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      paddingVertical: 2,
+    },
+    inlineColorChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      borderRadius: Radii.pill,
+      borderWidth: 1.5,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    inlineColorDot: {
+      width: 8.5,
+      height: 8.5,
+      borderRadius: 4.5,
+    },
+    inlineColorText: {
+      color: theme.textSecondary,
+      fontSize: 11.5,
+      fontWeight: '600',
     },
 
     bodyInput: {

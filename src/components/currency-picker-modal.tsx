@@ -1,5 +1,5 @@
 import { AnimatedModal } from '@/components/animated-modal';
-import { MoneyThemeColors, Radii, useMoneyTheme } from '@/constants/money-theme';
+import { getNeonGlow, MoneyThemeColors, Radii, useMoneyTheme } from '@/constants/money-theme';
 import { CURRENCY_OPTIONS, CurrencyCode, CurrencyOption } from '@/lib/currency-preference';
 import Feather from '@expo/vector-icons/Feather';
 import { useMemo, useState } from 'react';
@@ -218,6 +218,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
     optionRowSelected: {
       borderColor: theme.primary,
       backgroundColor: theme.primarySoft,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.25)', 10) : {}),
     },
     optionRowPressed: {
       opacity: 0.84,

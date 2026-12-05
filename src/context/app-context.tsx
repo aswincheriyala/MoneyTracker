@@ -38,9 +38,20 @@ type SupabaseNote = {
   user_id: string;
   title: string;
   budget_paise?: number | string | null;
+  color_key?: string | null;
   created_at: string;
   updated_at: string;
 };
+
+function normalizeNoteColor(raw?: string | null): TextNoteColor {
+  return raw === 'pine' ||
+    raw === 'sand' ||
+    raw === 'clay' ||
+    raw === 'lavender' ||
+    raw === 'sky'
+    ? raw
+    : 'default';
+}
 
 type SupabaseEntry = {
   id: string;
@@ -97,12 +108,17 @@ function textNoteToSupabase(note: TextNote) {
   };
 }
 
-function noteToSupabase(note: MoneyNote, includeBudget = true) {
+function noteToSupabase(
+  note: MoneyNote,
+  includeBudget = true,
+  includeColor = true,
+) {
   return {
     id: note.id,
     user_id: note.userId,
     title: note.title,
     ...(includeBudget ? { budget_paise: note.budgetPaise ?? null } : {}),
+    ...(includeColor ? { color_key: note.colorKey ?? null } : {}),
     created_at: note.createdAt,
     updated_at: note.updatedAt,
   };
@@ -241,17 +257,27 @@ async function syncLocalData(
   }
 
   if (notesToUpsert.length > 0) {
-    const { error } = await supabase
-      .from('money_notes')
-      .upsert(notesToUpsert.map((note) => noteToSupabase(note, true)));
+    const attemptUpsert = (includeBudget: boolean, includeColor: boolean) =>
+      supabase!
+        .from('money_notes')
+        .upsert(notesToUpsert.map((note) => noteToSupabase(note, includeBudget, includeColor)));
+
+    let { error } = await attemptUpsert(true, true);
     if (error) {
       const isMissingBudgetColumn =
         error.code === 'PGRST204' || error.message?.includes('budget_paise');
-      if (!isMissingBudgetColumn) throw error;
-      const { error: fallbackError } = await supabase
-        .from('money_notes')
-        .upsert(notesToUpsert.map((note) => noteToSupabase(note, false)));
-      if (fallbackError) throw fallbackError;
+      const isMissingColorColumn =
+        error.code === 'PGRST204' || error.message?.includes('color_key');
+
+      if (isMissingColorColumn && !isMissingBudgetColumn) {
+        ({ error } = await attemptUpsert(true, false));
+      } else if (isMissingBudgetColumn || isMissingColorColumn) {
+        ({ error } = await attemptUpsert(!isMissingBudgetColumn, !isMissingColorColumn));
+        if (error) {
+          ({ error } = await attemptUpsert(false, false));
+        }
+      }
+      if (error) throw error;
     }
   }
   if (entriesToUpsert.length > 0) {
@@ -308,8 +334,19 @@ async function syncLocalData(
   }
 
   const latest = await readRemoteData(userId, fallbackTextNotes);
+  const localColorMap = new Map<string, TextNoteColor>();
+  for (const localNote of localData.notes) {
+    if (localNote.colorKey && localNote.colorKey !== 'default') {
+      localColorMap.set(localNote.id, localNote.colorKey);
+    }
+  }
+  const mergedNotes = latest.notes.map((note) => {
+    if (note.colorKey && note.colorKey !== 'default') return note;
+    const localColor = localColorMap.get(note.id);
+    return localColor ? { ...note, colorKey: localColor } : note;
+  });
   return {
-    notes: latest.notes,
+    notes: mergedNotes,
     entries: latest.entries,
     textNotes: textNotesSynced ? latest.textNotes : fallbackTextNotes,
     textNotesSynced: textNotesSynced && latest.textNotesAvailable,
@@ -317,11 +354,13 @@ async function syncLocalData(
 }
 
 function mapSupabaseNote(note: SupabaseNote): MoneyNote {
+  const colorKey = note.color_key ? normalizeNoteColor(note.color_key) : undefined;
   return {
     id: note.id,
     userId: note.user_id,
     title: note.title,
     budgetPaise: note.budget_paise != null ? Number(note.budget_paise) : undefined,
+    colorKey,
     createdAt: note.created_at,
     updatedAt: note.updated_at,
   };
@@ -382,11 +421,21 @@ interface AppContextValue {
   lastSyncedAt?: string;
   pendingChangeCount: number;
   setUpiLabel: (upiId: string, label?: string) => Promise<void>;
-  createNote: (title: string, budgetPaise?: number) => Promise<MoneyNote>;
-  updateNote: (noteId: string, title: string, budgetPaise?: number) => Promise<void>;
+  createNote: (title: string, budgetPaise?: number, colorKey?: TextNoteColor) => Promise<MoneyNote>;
+  updateNote: (
+    noteId: string,
+    title: string,
+    budgetPaise?: number,
+    colorKey?: TextNoteColor,
+  ) => Promise<void>;
   deleteNote: (noteId: string) => Promise<void>;
   deleteNotes: (noteIds: string[]) => Promise<void>;
-  cloneNote: (noteId: string, title?: string, budgetPaise?: number) => Promise<MoneyNote>;
+  cloneNote: (
+    noteId: string,
+    title?: string,
+    budgetPaise?: number,
+    colorKey?: TextNoteColor,
+  ) => Promise<MoneyNote>;
   createEntry: (entry: Omit<MoneyEntry, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => Promise<MoneyEntry>;
   updateEntry: (entryId: string, changes: Partial<MoneyEntry>) => Promise<void>;
   deleteEntry: (entryId: string) => Promise<void>;
@@ -723,57 +772,72 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void runBackgroundSync().finally(() => setInitialSyncing(false));
   }, [runBackgroundSync, user]);
 
-  const createNote = useCallback(async (title: string, budgetPaise?: number) => {
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      throw new Error('Please provide a note title.');
-    }
-    if (!user) {
-      throw new Error('Sign in to continue.');
-    }
-    const timestamp = new Date().toISOString();
-    const normalizedBudget = budgetPaise && budgetPaise > 0 ? budgetPaise : undefined;
-    const note: MoneyNote = {
-      id: makeId(),
-      userId: user.id,
-      title: trimmedTitle,
-      budgetPaise: normalizedBudget,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-    const current = dataRef.current;
-    await saveLocalData({
-      ...current,
-      notes: [note, ...current.notes],
-      changes: [...current.changes, { id: makeId(), kind: 'upsert-note', note }],
-    });
-    return note;
-  }, [saveLocalData, user]);
+  const createNote = useCallback(
+    async (title: string, budgetPaise?: number, colorKey?: TextNoteColor) => {
+      const trimmedTitle = title.trim();
+      if (!trimmedTitle) {
+        throw new Error('Please provide a note title.');
+      }
+      if (!user) {
+        throw new Error('Sign in to continue.');
+      }
+      const timestamp = new Date().toISOString();
+      const normalizedBudget = budgetPaise && budgetPaise > 0 ? budgetPaise : undefined;
+      const normalizedColor = colorKey && colorKey !== 'default' ? colorKey : undefined;
+      const note: MoneyNote = {
+        id: makeId(),
+        userId: user.id,
+        title: trimmedTitle,
+        budgetPaise: normalizedBudget,
+        colorKey: normalizedColor,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      const current = dataRef.current;
+      await saveLocalData({
+        ...current,
+        notes: [note, ...current.notes],
+        changes: [...current.changes, { id: makeId(), kind: 'upsert-note', note }],
+      });
+      return note;
+    },
+    [saveLocalData, user],
+  );
 
-  const updateNote = useCallback(async (noteId: string, title: string, budgetPaise?: number) => {
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      throw new Error('Note title cannot be empty.');
-    }
-    if (!user) {
-      throw new Error('Sign in to continue.');
-    }
-    const current = dataRef.current;
-    const existing = current.notes.find((note) => note.id === noteId);
-    if (!existing) throw new Error('Note not found.');
-    const normalizedBudget = budgetPaise && budgetPaise > 0 ? budgetPaise : undefined;
-    const note: MoneyNote = {
-      ...existing,
-      title: trimmedTitle,
-      budgetPaise: normalizedBudget,
-      updatedAt: new Date().toISOString(),
-    };
-    await saveLocalData({
-      ...current,
-      notes: current.notes.map((item) => item.id === noteId ? note : item),
-      changes: [...current.changes, { id: makeId(), kind: 'upsert-note', note }],
-    });
-  }, [saveLocalData, user]);
+  const updateNote = useCallback(
+    async (noteId: string, title: string, budgetPaise?: number, colorKey?: TextNoteColor) => {
+      const trimmedTitle = title.trim();
+      if (!trimmedTitle) {
+        throw new Error('Note title cannot be empty.');
+      }
+      if (!user) {
+        throw new Error('Sign in to continue.');
+      }
+      const current = dataRef.current;
+      const existing = current.notes.find((note) => note.id === noteId);
+      if (!existing) throw new Error('Note not found.');
+      const normalizedBudget = budgetPaise && budgetPaise > 0 ? budgetPaise : undefined;
+      const resolvedColor =
+        colorKey !== undefined
+          ? colorKey !== 'default'
+            ? colorKey
+            : undefined
+          : existing.colorKey;
+      const note: MoneyNote = {
+        ...existing,
+        title: trimmedTitle,
+        budgetPaise: normalizedBudget,
+        colorKey: resolvedColor,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveLocalData({
+        ...current,
+        notes: current.notes.map((item) => (item.id === noteId ? note : item)),
+        changes: [...current.changes, { id: makeId(), kind: 'upsert-note', note }],
+      });
+    },
+    [saveLocalData, user],
+  );
 
   const deleteNotes = useCallback(async (noteIds: string[]) => {
     if (!user) {
@@ -947,26 +1011,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [saveLocalData, user],
   );
 
-  const cloneNote = useCallback(async (noteId: string, title?: string, budgetPaise?: number) => {
-    const current = dataRef.current;
-    const original = current.notes.find((note) => note.id === noteId);
-    if (!original) {
-      throw new Error('Note not found.');
-    }
+  const cloneNote = useCallback(
+    async (noteId: string, title?: string, budgetPaise?: number, colorKey?: TextNoteColor) => {
+      const current = dataRef.current;
+      const original = current.notes.find((note) => note.id === noteId);
+      if (!original) {
+        throw new Error('Note not found.');
+      }
 
-    if (!user) {
-      throw new Error('Sign in to continue.');
-    }
-    const timestamp = new Date().toISOString();
-    const normalizedBudget = budgetPaise && budgetPaise > 0 ? budgetPaise : undefined;
-    const newNote: MoneyNote = {
-      id: makeId(),
-      userId: user.id,
-      title: title?.trim() || `${original.title}`,
-      budgetPaise: normalizedBudget,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
+      if (!user) {
+        throw new Error('Sign in to continue.');
+      }
+      const timestamp = new Date().toISOString();
+      const normalizedBudget = budgetPaise && budgetPaise > 0 ? budgetPaise : undefined;
+      const resolvedColor =
+        colorKey !== undefined
+          ? colorKey !== 'default'
+            ? colorKey
+            : undefined
+          : original.colorKey;
+      const newNote: MoneyNote = {
+        id: makeId(),
+        userId: user.id,
+        title: title?.trim() || `${original.title}`,
+        budgetPaise: normalizedBudget,
+        colorKey: resolvedColor,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
     const clonedEntries = current.entries.filter((entry) => entry.noteId === noteId).map((entry): MoneyEntry => ({
       ...entry,
       id: makeId(),

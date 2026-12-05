@@ -1,21 +1,19 @@
 import { AnimatedModal } from '@/components/animated-modal';
-import {
-  AnimatedProgressBar,
-  MultiSegmentBar,
-  SegmentSlice,
-} from '@/components/animated-progress-bar';
+import { AnimatedProgressBar } from '@/components/animated-progress-bar';
 import { NoteCard } from '@/components/note-card';
 import { SyncLoader } from '@/components/sync-loader';
 import { UserAvatar } from '@/components/user-avatar';
 import {
   getCardElevation,
+  getNeonGlow,
   MoneyThemeColors,
   Radii,
   useMoneyTheme,
 } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { useCurrencyPreference } from '@/lib/currency-preference';
-import { calculateDashboard, formatCurrency, getNoteSummary, toPaise } from '@/lib/finance';
+import { calculateDashboard, formatCurrency, toPaise } from '@/lib/finance';
+import { TextNoteColor } from '@/types/finance';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,6 +29,15 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+const LEDGER_COLOR_OPTIONS: { key: TextNoteColor; label: string }[] = [
+  { key: 'default', label: 'Default' },
+  { key: 'lavender', label: 'Violet' },
+  { key: 'pine', label: 'Mint' },
+  { key: 'sky', label: 'Sky' },
+  { key: 'sand', label: 'Amber' },
+  { key: 'clay', label: 'Rose' },
+];
 
 export default function HomeScreen() {
   const theme = useMoneyTheme();
@@ -52,6 +59,7 @@ export default function HomeScreen() {
   const [query, setQuery] = useState('');
   const [draftTitle, setDraftTitle] = useState('');
   const [draftBudget, setDraftBudget] = useState('');
+  const [draftColorKey, setDraftColorKey] = useState<TextNoteColor>('default');
   const [isComposerOpen, setComposerOpen] = useState(false);
   const [isSubmittingNote, setSubmittingNote] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -98,45 +106,6 @@ export default function HomeScreen() {
     [notes],
   );
 
-  // Accurate real-data ledger spending breakdown
-  const breakdownSlices = useMemo(() => {
-    const withTotals = notes
-      .map((note) => ({
-        id: note.id,
-        title: note.title,
-        totalPaise: getNoteSummary(note, entries).totalPaise,
-      }))
-      .filter((item) => item.totalPaise > 0)
-      .sort((a, b) => b.totalPaise - a.totalPaise);
-
-    if (withTotals.length < 2 || dashboard.totalPaise <= 0) return [];
-
-    const top = withTotals.slice(0, 4);
-    const restTotal = withTotals.slice(4).reduce((sum, item) => sum + item.totalPaise, 0);
-
-    const items: (SegmentSlice & { label: string; sharePercent: number })[] = top.map(
-      (item, idx) => ({
-        key: item.id,
-        label: item.title,
-        value: item.totalPaise,
-        color: theme.chartPalette[idx % theme.chartPalette.length],
-        sharePercent: Math.round((item.totalPaise / dashboard.totalPaise) * 100),
-      }),
-    );
-
-    if (restTotal > 0) {
-      items.push({
-        key: 'other',
-        label: 'Other',
-        value: restTotal,
-        color: theme.textTertiary,
-        sharePercent: Math.max(1, Math.round((restTotal / dashboard.totalPaise) * 100)),
-      });
-    }
-
-    return items;
-  }, [dashboard.totalPaise, entries, notes, theme.chartPalette, theme.textTertiary]);
-
   const avatarInitial = useMemo(() => {
     if (user?.isGuest) return 'C';
     const trimmed = user?.displayName?.trim();
@@ -157,7 +126,13 @@ export default function HomeScreen() {
   }, [isLinkingGoogle, signIn]);
 
   const openComposer = useCallback(
-    (noteId?: string, title?: string, sourceNoteId?: string, budgetPaise?: number) => {
+    (
+      noteId?: string,
+      title?: string,
+      sourceNoteId?: string,
+      budgetPaise?: number,
+      colorKey?: TextNoteColor,
+    ) => {
       searchInputRef.current?.blur();
       setEditingNoteId(noteId ?? null);
       setCloningNoteId(sourceNoteId ?? null);
@@ -169,6 +144,7 @@ export default function HomeScreen() {
             : (budgetPaise / 100).toFixed(2)
           : '',
       );
+      setDraftColorKey(colorKey ?? 'default');
       setComposerOpen(true);
     },
     [],
@@ -179,7 +155,7 @@ export default function HomeScreen() {
   const handleEditNote = useCallback(
     (noteId: string, title: string) => {
       const targetNote = notes.find((note) => note.id === noteId);
-      openComposer(noteId, title, undefined, targetNote?.budgetPaise);
+      openComposer(noteId, title, undefined, targetNote?.budgetPaise, targetNote?.colorKey);
     },
     [notes, openComposer],
   );
@@ -188,7 +164,13 @@ export default function HomeScreen() {
     (noteId: string) => {
       const sourceNote = notes.find((note) => note.id === noteId);
       if (!sourceNote) return;
-      openComposer(undefined, `${sourceNote.title}`, sourceNote.id, sourceNote.budgetPaise);
+      openComposer(
+        undefined,
+        `${sourceNote.title}`,
+        sourceNote.id,
+        sourceNote.budgetPaise,
+        sourceNote.colorKey,
+      );
     },
     [notes, openComposer],
   );
@@ -201,6 +183,7 @@ export default function HomeScreen() {
     Keyboard.dismiss();
     setDraftTitle('');
     setDraftBudget('');
+    setDraftColorKey('default');
     setEditingNoteId(null);
     setCloningNoteId(null);
     setComposerOpen(false);
@@ -223,19 +206,19 @@ export default function HomeScreen() {
     setSubmittingNote(true);
     try {
       if (editingNoteId) {
-        await updateNote(editingNoteId, cleaned, parsedBudget);
+        await updateNote(editingNoteId, cleaned, parsedBudget, draftColorKey);
         titleInputRef.current?.blur();
         budgetInputRef.current?.blur();
         Keyboard.dismiss();
         setComposerOpen(false);
       } else if (cloningNoteId) {
-        await cloneNote(cloningNoteId, cleaned, parsedBudget);
+        await cloneNote(cloningNoteId, cleaned, parsedBudget, draftColorKey);
         titleInputRef.current?.blur();
         budgetInputRef.current?.blur();
         Keyboard.dismiss();
         setComposerOpen(false);
       } else {
-        const note = await createNote(cleaned, parsedBudget);
+        const note = await createNote(cleaned, parsedBudget, draftColorKey);
         titleInputRef.current?.blur();
         budgetInputRef.current?.blur();
         Keyboard.dismiss();
@@ -244,6 +227,7 @@ export default function HomeScreen() {
       }
       setDraftTitle('');
       setDraftBudget('');
+      setDraftColorKey('default');
       setEditingNoteId(null);
       setCloningNoteId(null);
     } catch (error) {
@@ -256,6 +240,7 @@ export default function HomeScreen() {
     isSubmittingNote,
     draftTitle,
     draftBudget,
+    draftColorKey,
     editingNoteId,
     cloningNoteId,
     updateNote,
@@ -410,7 +395,7 @@ export default function HomeScreen() {
                   </View>
                 </View>
                 <Text style={styles.title} numberOfLines={1}>
-                  {user?.isGuest ? 'MoneyTracker' : user?.displayName?.trim() || 'MoneyTracker'}
+                  {user?.isGuest ? 'Chit Note' : user?.displayName?.trim() || 'Chit Note'}
                 </Text>
               </View>
 
@@ -456,7 +441,9 @@ export default function HomeScreen() {
                     <AnimatedProgressBar
                       percent={paidPercent}
                       fillColor={theme.heroPositive}
-                      trackColor="rgba(255, 255, 255, 0.22)"
+                      fillGradient={theme.gradients.progressIncome}
+                      trackColor="rgba(255, 255, 255, 0.16)"
+                      glow={theme.mode === 'dark'}
                       height={7}
                     />
                   </View>
@@ -474,65 +461,38 @@ export default function HomeScreen() {
                   )}
                 </View>
 
-                {/* Bento Summary Row: Paid vs Pending */}
+                {/* Compact Bento Row: Neon Mint Paid vs Neon Coral Pending */}
                 <View style={styles.bentoRow}>
                   <View style={[styles.bentoCard, styles.bentoPaid]}>
                     <View style={styles.bentoHeader}>
-                      <View style={[styles.bentoIcon, { backgroundColor: theme.incomeBright }]}>
-                        <Feather name="check" size={13} color={theme.onHero} />
+                      <View style={[styles.bentoIcon, { backgroundColor: theme.incomeActionBg }]}>
+                        <Feather name="check" size={11} color={theme.onIncomeAction} />
                       </View>
-                      <Text style={[styles.bentoLabel, { color: theme.income }]}>PAID</Text>
+                      <Text style={[styles.bentoLabel, { color: theme.income }]}>
+                        PAID · {paidPercent}%
+                      </Text>
+                      <View style={[styles.bentoPulseDot, styles.bentoPaidDot]} />
                     </View>
                     <Text style={styles.bentoValue} numberOfLines={1} adjustsFontSizeToFit>
                       {formatCurrency(dashboard.paidPaise, currency.code)}
                     </Text>
-                    <Text style={styles.bentoSub}>{paidPercent}% of active spend</Text>
                   </View>
 
                   <View style={[styles.bentoCard, styles.bentoPending]}>
                     <View style={styles.bentoHeader}>
-                      <View style={[styles.bentoIcon, { backgroundColor: theme.warning }]}>
-                        <Feather name="clock" size={13} color={theme.onHero} />
+                      <View style={[styles.bentoIcon, { backgroundColor: theme.expense }]}>
+                        <Feather name="arrow-up-right" size={11} color={theme.onHero} />
                       </View>
-                      <Text style={[styles.bentoLabel, { color: theme.warning }]}>PENDING</Text>
+                      <Text style={[styles.bentoLabel, { color: theme.expense }]}>
+                        PENDING · {pendingItemCount}
+                      </Text>
+                      <View style={[styles.bentoPulseDot, styles.bentoPendingDot]} />
                     </View>
                     <Text style={styles.bentoValue} numberOfLines={1} adjustsFontSizeToFit>
                       {formatCurrency(dashboard.pendingPaise, currency.code)}
                     </Text>
-                    <Text style={styles.bentoSub}>
-                      {pendingItemCount} {pendingItemCount === 1 ? 'item due' : 'items due'}
-                    </Text>
                   </View>
                 </View>
-
-                {/* Ledger Distribution Visualization (when 2+ active ledgers) */}
-                {breakdownSlices.length >= 2 && (
-                  <View style={styles.chartCard}>
-                    <View style={styles.chartHeader}>
-                      <View style={styles.chartTitleRow}>
-                        <View style={styles.chartIconBadge}>
-                          <Feather name="pie-chart" size={13} color={theme.primaryText} />
-                        </View>
-                        <Text style={styles.chartTitle}>Spending by ledger</Text>
-                      </View>
-                      <Text style={styles.chartHint}>Active share</Text>
-                    </View>
-
-                    <MultiSegmentBar segments={breakdownSlices} height={11} />
-
-                    <View style={styles.legendGrid}>
-                      {breakdownSlices.map((slice) => (
-                        <View key={slice.key} style={styles.legendItem}>
-                          <View style={[styles.legendDot, { backgroundColor: slice.color }]} />
-                          <Text style={styles.legendName} numberOfLines={1}>
-                            {slice.label}
-                          </Text>
-                          <Text style={styles.legendPct}>{slice.sharePercent}%</Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                )}
               </>
             )}
 
@@ -721,6 +681,7 @@ export default function HomeScreen() {
         visible={isComposerOpen}
         title={draftTitle}
         budget={draftBudget}
+        colorKey={draftColorKey}
         isEditing={Boolean(editingNoteId)}
         isCloning={Boolean(cloningNoteId)}
         isSubmitting={isSubmittingNote}
@@ -728,6 +689,7 @@ export default function HomeScreen() {
         budgetInputRef={budgetInputRef}
         onChangeTitle={setDraftTitle}
         onChangeBudget={setDraftBudget}
+        onChangeColor={setDraftColorKey}
         onClose={closeComposer}
         onSubmit={submitNote}
       />
@@ -739,6 +701,7 @@ type NoteComposerProps = {
   visible: boolean;
   title: string;
   budget: string;
+  colorKey: TextNoteColor;
   isEditing: boolean;
   isCloning: boolean;
   isSubmitting: boolean;
@@ -746,6 +709,7 @@ type NoteComposerProps = {
   budgetInputRef: React.RefObject<TextInput | null>;
   onChangeTitle: (value: string) => void;
   onChangeBudget: (value: string) => void;
+  onChangeColor: (value: TextNoteColor) => void;
   onClose: () => void;
   onSubmit: () => void;
 };
@@ -754,6 +718,7 @@ function NoteComposer({
   visible,
   title,
   budget,
+  colorKey,
   isEditing,
   isCloning,
   isSubmitting,
@@ -761,6 +726,7 @@ function NoteComposer({
   budgetInputRef,
   onChangeTitle,
   onChangeBudget,
+  onChangeColor,
   onClose,
   onSubmit,
 }: NoteComposerProps) {
@@ -848,6 +814,45 @@ function NoteComposer({
         </View>
       </View>
 
+      <View style={styles.modalFieldGroup}>
+        <Text style={styles.modalFieldLabel}>BACKGROUND COLOR (OPTIONAL)</Text>
+        <View style={styles.colorChoicesRow} accessibilityRole="radiogroup">
+          {LEDGER_COLOR_OPTIONS.map((option) => {
+            const swatch = theme.noteTints[option.key];
+            const isSelected = colorKey === option.key;
+            return (
+              <Pressable
+                key={option.key}
+                style={({ pressed }) => [
+                  styles.colorChoiceChip,
+                  {
+                    backgroundColor: swatch.background,
+                    borderColor: isSelected ? swatch.accent : theme.divider,
+                  },
+                  isSelected && styles.colorChoiceChipSelected,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => onChangeColor(option.key)}
+                disabled={isSubmitting}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isSelected }}
+                accessibilityLabel={`${option.label} card color`}
+              >
+                <View style={[styles.colorChoiceDot, { backgroundColor: swatch.accent }]} />
+                <Text
+                  style={[
+                    styles.colorChoiceText,
+                    isSelected && { color: theme.textPrimary, fontWeight: '800' },
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
       <View style={styles.modalActions}>
         <Pressable
           style={({ pressed }) => [styles.modalSecondary, pressed && styles.pressed]}
@@ -889,8 +894,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       paddingBottom: 36,
     },
     headerStack: {
-      gap: 14,
-      marginBottom: 14,
+      gap: 11,
+      marginBottom: 12,
     },
 
     /* Top Header */
@@ -936,9 +941,12 @@ const makeStyles = (theme: MoneyThemeColors) =>
     heroCard: {
       backgroundColor: theme.gradients.heroFinanceFallback,
       experimental_backgroundImage: theme.gradients.heroFinance,
-      borderRadius: Radii.hero,
-      padding: 20,
-      gap: 16,
+      borderRadius: Radii.xl,
+      borderWidth: 1,
+      borderColor: theme.primaryBorder,
+      paddingHorizontal: 18,
+      paddingVertical: 15,
+      gap: 12,
       ...getCardElevation(theme, 'hero'),
     },
     heroTopRow: {
@@ -949,19 +957,19 @@ const makeStyles = (theme: MoneyThemeColors) =>
     },
     heroLabelBlock: {
       flex: 1,
-      gap: 4,
+      gap: 2,
     },
     heroEyebrow: {
       color: theme.onHeroMuted,
-      fontSize: 10.5,
+      fontSize: 10,
       fontWeight: '800',
       letterSpacing: 1,
     },
     heroAmount: {
       color: theme.onHero,
-      fontSize: 34,
+      fontSize: 30,
       fontWeight: '800',
-      letterSpacing: -1,
+      letterSpacing: -0.9,
       fontVariant: ['tabular-nums'],
     },
     heroLedgerPill: {
@@ -1023,122 +1031,66 @@ const makeStyles = (theme: MoneyThemeColors) =>
       fontVariant: ['tabular-nums'],
     },
 
-    /* Bento Cards */
+    /* Compact Bento Cards */
     bentoRow: {
       flexDirection: 'row',
-      gap: 10,
+      gap: 9,
     },
     bentoCard: {
       flex: 1,
-      borderRadius: Radii.xl,
-      padding: 15,
-      gap: 6,
+      borderRadius: Radii.lg,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      gap: 4,
       borderWidth: 1,
       ...getCardElevation(theme, 'subtle'),
     },
     bentoPaid: {
       backgroundColor: theme.incomeSoft,
+      experimental_backgroundImage: theme.gradients.incomeTint,
       borderColor: theme.incomeBorder,
     },
     bentoPending: {
-      backgroundColor: theme.warningSoft,
-      borderColor: theme.warningBorder,
+      backgroundColor: theme.expenseSoft,
+      experimental_backgroundImage: theme.gradients.expenseTint,
+      borderColor: theme.expenseBorder,
     },
     bentoHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 7,
+      gap: 6,
+    },
+    bentoPulseDot: {
+      marginLeft: 'auto',
+      width: 5.5,
+      height: 5.5,
+      borderRadius: 3,
+    },
+    bentoPaidDot: {
+      backgroundColor: theme.income,
+      ...(theme.mode === 'dark' ? getNeonGlow(theme.income, 6) : {}),
+    },
+    bentoPendingDot: {
+      backgroundColor: theme.expense,
+      ...(theme.mode === 'dark' ? getNeonGlow(theme.expense, 6) : {}),
     },
     bentoIcon: {
-      width: 24,
-      height: 24,
-      borderRadius: 8,
+      width: 19,
+      height: 19,
+      borderRadius: 6,
       alignItems: 'center',
       justifyContent: 'center',
     },
     bentoLabel: {
-      fontSize: 10.5,
+      fontSize: 9.5,
       fontWeight: '800',
-      letterSpacing: 0.8,
+      letterSpacing: 0.65,
     },
     bentoValue: {
       color: theme.textPrimary,
-      fontSize: 21,
+      fontSize: 17,
       fontWeight: '800',
-      letterSpacing: -0.5,
-      fontVariant: ['tabular-nums'],
-      marginTop: 2,
-    },
-    bentoSub: {
-      color: theme.textSecondary,
-      fontSize: 11.5,
-      fontWeight: '600',
-    },
-
-    /* Ledger Distribution Chart */
-    chartCard: {
-      backgroundColor: theme.surface,
-      borderRadius: Radii.xl,
-      borderWidth: 1,
-      borderColor: theme.divider,
-      padding: 16,
-      gap: 12,
-      ...getCardElevation(theme, 'subtle'),
-    },
-    chartHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-    },
-    chartTitleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    chartIconBadge: {
-      width: 26,
-      height: 26,
-      borderRadius: 8,
-      backgroundColor: theme.primarySoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    chartTitle: {
-      color: theme.textPrimary,
-      fontSize: 14.5,
-      fontWeight: '700',
-    },
-    chartHint: {
-      color: theme.textTertiary,
-      fontSize: 11.5,
-      fontWeight: '600',
-    },
-    legendGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 10,
-    },
-    legendItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      width: '47%',
-    },
-    legendDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-    },
-    legendName: {
-      flex: 1,
-      color: theme.textSecondary,
-      fontSize: 12,
-      fontWeight: '600',
-    },
-    legendPct: {
-      color: theme.textPrimary,
-      fontSize: 12,
-      fontWeight: '700',
+      letterSpacing: -0.4,
       fontVariant: ['tabular-nums'],
     },
 
@@ -1247,7 +1199,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
       paddingHorizontal: 16,
       borderRadius: Radii.md,
       justifyContent: 'center',
-      ...getCardElevation(theme, 'card'),
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.36)', 12) : getCardElevation(theme, 'card')),
     },
     primaryButtonWide: {
       flexDirection: 'row',
@@ -1472,6 +1424,33 @@ const makeStyles = (theme: MoneyThemeColors) =>
     },
     modalClearButton: {
       padding: 6,
+    },
+    colorChoicesRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 7,
+    },
+    colorChoiceChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      borderRadius: Radii.pill,
+      borderWidth: 1.5,
+      paddingHorizontal: 10,
+      paddingVertical: 6.5,
+    },
+    colorChoiceChipSelected: {
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.25)', 8) : {}),
+    },
+    colorChoiceDot: {
+      width: 9,
+      height: 9,
+      borderRadius: 4.5,
+    },
+    colorChoiceText: {
+      color: theme.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
     },
     modalActions: {
       flexDirection: 'row',

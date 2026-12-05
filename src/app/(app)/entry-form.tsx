@@ -1,5 +1,6 @@
 import {
   getCardElevation,
+  getNeonGlow,
   MoneyThemeColors,
   Radii,
   useMoneyTheme,
@@ -65,6 +66,7 @@ export default function EntryFormScreen() {
   const [showAllUpis, setShowAllUpis] = useState(false);
   const [editingUpiKey, setEditingUpiKey] = useState<string | null>(null);
   const [draftUpiLabel, setDraftUpiLabel] = useState('');
+  const [focusedField, setFocusedField] = useState<'amount' | 'title' | 'upi' | null>(null);
   const [isSubmitting, setSubmitting] = useState(false);
 
   const initializedEntryRef = useRef<string | null>(sourceEntry?.id ?? null);
@@ -298,7 +300,7 @@ export default function EntryFormScreen() {
                   styles.statusOptionIcon,
                   {
                     backgroundColor:
-                      status === 'PENDING' ? theme.warning : theme.surfaceSoft,
+                      status === 'PENDING' ? theme.expense : theme.surfaceSoft,
                   },
                 ]}
               >
@@ -311,10 +313,10 @@ export default function EntryFormScreen() {
               <Text
                 style={[
                   styles.statusOptionLabel,
-                  status === 'PENDING' && { color: theme.warning },
+                  status === 'PENDING' && { color: theme.expense },
                 ]}
               >
-                Pending
+                Expense Due
               </Text>
             </Pressable>
 
@@ -331,14 +333,14 @@ export default function EntryFormScreen() {
                 style={[
                   styles.statusOptionIcon,
                   {
-                    backgroundColor: isPaidSelected ? theme.incomeBright : theme.surfaceSoft,
+                    backgroundColor: isPaidSelected ? theme.incomeActionBg : theme.surfaceSoft,
                   },
                 ]}
               >
                 <Feather
                   name="check"
                   size={14}
-                  color={isPaidSelected ? theme.onPrimary : theme.textSecondary}
+                  color={isPaidSelected ? theme.onIncomeAction : theme.textSecondary}
                 />
               </View>
               <Text
@@ -347,16 +349,18 @@ export default function EntryFormScreen() {
                   isPaidSelected && { color: theme.income },
                 ]}
               >
-                Already Paid
+                Settled / Paid
               </Text>
             </Pressable>
           </View>
 
-          {/* Expressive Hero Amount Card */}
+          {/* Terminal Hero Amount Card */}
           <View
             style={[
               styles.amountCard,
               isPaidSelected ? styles.amountCardPaid : styles.amountCardPending,
+              focusedField === 'amount' &&
+                (isPaidSelected ? styles.amountCardFocusedPaid : styles.amountCardFocusedPrimary),
               amountError && styles.cardError,
             ]}
           >
@@ -364,7 +368,7 @@ export default function EntryFormScreen() {
               <Text
                 style={[
                   styles.sectionLabel,
-                  { color: isPaidSelected ? theme.income : theme.warning },
+                  { color: isPaidSelected ? theme.income : theme.expense },
                 ]}
               >
                 AMOUNT ({currency.code})
@@ -389,14 +393,14 @@ export default function EntryFormScreen() {
                 style={[
                   styles.currencyBadge,
                   {
-                    backgroundColor: isPaidSelected ? theme.incomeSoft : theme.primarySoft,
+                    backgroundColor: isPaidSelected ? theme.incomeSoft : theme.expenseSoft,
                   },
                 ]}
               >
                 <Text
                   style={[
                     styles.currencyPrefix,
-                    { color: isPaidSelected ? theme.income : theme.primaryText },
+                    { color: isPaidSelected ? theme.income : theme.expense },
                   ]}
                 >
                   {currency.symbol}
@@ -409,6 +413,8 @@ export default function EntryFormScreen() {
                   setAmount(text);
                   if (amountError) setAmountError(null);
                 }}
+                onFocus={() => setFocusedField('amount')}
+                onBlur={() => setFocusedField((prev) => (prev === 'amount' ? null : prev))}
                 placeholder="0"
                 keyboardType="decimal-pad"
                 placeholderTextColor={theme.textTertiary}
@@ -450,7 +456,13 @@ export default function EntryFormScreen() {
           {/* Item Name */}
           <View style={styles.fieldGroup}>
             <Text style={styles.sectionLabel}>DESCRIPTION / ITEM</Text>
-            <View style={[styles.inputBox, titleError && styles.cardError]}>
+            <View
+              style={[
+                styles.inputBox,
+                focusedField === 'title' && styles.inputBoxFocused,
+                titleError && styles.cardError,
+              ]}
+            >
               <View style={[styles.leadingBadge, { backgroundColor: theme.primarySoft }]}>
                 <Feather name="tag" size={14} color={theme.primaryText} />
               </View>
@@ -461,6 +473,8 @@ export default function EntryFormScreen() {
                   setTitle(text);
                   if (titleError) setTitleError(null);
                 }}
+                onFocus={() => setFocusedField('title')}
+                onBlur={() => setFocusedField((prev) => (prev === 'title' ? null : prev))}
                 placeholder="e.g. Electricity Bill, Dinner split…"
                 placeholderTextColor={theme.textTertiary}
                 style={styles.textInput}
@@ -491,7 +505,12 @@ export default function EntryFormScreen() {
           {(currency.code === 'INR' || Boolean(recipientUpiId.trim())) && (
             <View style={styles.fieldGroup}>
               <Text style={styles.sectionLabel}>UPI PAYMENT HANDLE (OPTIONAL)</Text>
-              <View style={styles.inputBox}>
+              <View
+                style={[
+                  styles.inputBox,
+                  focusedField === 'upi' && styles.inputBoxFocusedCyan,
+                ]}
+              >
                 <View style={[styles.leadingBadge, { backgroundColor: theme.infoSoft }]}>
                   <Feather name="at-sign" size={14} color={theme.info} />
                 </View>
@@ -499,6 +518,8 @@ export default function EntryFormScreen() {
                   ref={upiInputRef}
                   value={recipientUpiId}
                   onChangeText={setRecipientUpiId}
+                  onFocus={() => setFocusedField('upi')}
+                  onBlur={() => setFocusedField((prev) => (prev === 'upi' ? null : prev))}
                   placeholder="name@upi"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -695,9 +716,14 @@ export default function EntryFormScreen() {
             accessibilityRole="button"
           >
             {isSubmitting ? (
-              <ActivityIndicator size="small" color={theme.onPrimary} />
+              <ActivityIndicator
+                size="small"
+                color={isPaidSelected ? theme.onIncomeAction : theme.onPrimary}
+              />
             ) : (
-              <Text style={styles.primaryText}>{submitLabel}</Text>
+              <Text style={[styles.primaryText, isPaidSelected && styles.primaryTextPaid]}>
+                {submitLabel}
+              </Text>
             )}
           </Pressable>
         </View>
@@ -791,12 +817,14 @@ const makeStyles = (theme: MoneyThemeColors) =>
       paddingVertical: 11,
     },
     statusOptionPendingActive: {
-      backgroundColor: theme.warningSoft,
-      borderColor: theme.warning,
+      backgroundColor: theme.expenseSoft,
+      borderColor: theme.expenseBorder,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(255, 100, 124, 0.22)', 10) : {}),
     },
     statusOptionPaidActive: {
       backgroundColor: theme.incomeSoft,
-      borderColor: theme.incomeBright,
+      borderColor: theme.incomeBorder,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(52, 245, 165, 0.22)', 10) : {}),
     },
     statusOptionIcon: {
       width: 28,
@@ -821,10 +849,18 @@ const makeStyles = (theme: MoneyThemeColors) =>
       ...getCardElevation(theme, 'card'),
     },
     amountCardPending: {
-      borderColor: theme.primarySoft,
+      borderColor: theme.expenseBorder,
     },
     amountCardPaid: {
-      borderColor: theme.incomeSoft,
+      borderColor: theme.incomeBorder,
+    },
+    amountCardFocusedPrimary: {
+      borderColor: theme.primary,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.34)', 14) : {}),
+    },
+    amountCardFocusedPaid: {
+      borderColor: theme.income,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(52, 245, 165, 0.32)', 14) : {}),
     },
     cardError: {
       borderColor: theme.error,
@@ -899,12 +935,20 @@ const makeStyles = (theme: MoneyThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      backgroundColor: theme.surface,
+      backgroundColor: theme.inputBg,
       borderRadius: Radii.lg,
       borderWidth: 1,
-      borderColor: theme.divider,
+      borderColor: theme.inputBorder,
       paddingHorizontal: 12,
       minHeight: 52,
+    },
+    inputBoxFocused: {
+      borderColor: theme.primary,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.28)', 10) : {}),
+    },
+    inputBoxFocusedCyan: {
+      borderColor: theme.info,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(34, 211, 238, 0.28)', 10) : {}),
     },
     leadingBadge: {
       width: 30,
@@ -1089,15 +1133,19 @@ const makeStyles = (theme: MoneyThemeColors) =>
       borderRadius: Radii.lg,
       alignItems: 'center',
       justifyContent: 'center',
-      ...getCardElevation(theme, 'card'),
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.38)', 14) : getCardElevation(theme, 'card')),
     },
     primaryButtonPaid: {
-      backgroundColor: theme.incomeBright,
+      backgroundColor: theme.incomeActionBg,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(52, 245, 165, 0.34)', 14) : {}),
     },
     primaryText: {
       color: theme.onPrimary,
       fontSize: 15.5,
       fontWeight: '800',
+    },
+    primaryTextPaid: {
+      color: theme.onIncomeAction,
     },
     pressed: {
       opacity: 0.86,

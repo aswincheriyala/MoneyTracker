@@ -5,7 +5,8 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 
 const THEME_PREFERENCE_KEY = 'moneytracker:theme-preference:v1';
 
-let currentPreference: ThemePreference = 'system';
+let currentPreference: ThemePreference = 'dark';
+let hasInitialized = false;
 const listeners = new Set<(preference: ThemePreference) => void>();
 
 function emit(preference: ThemePreference) {
@@ -43,7 +44,8 @@ export function useThemePreference(): [ThemePreference, (preference: ThemePrefer
 
   useEffect(() => {
     listeners.add(setPreference);
-    if (currentPreference === 'system') {
+    if (!hasInitialized) {
+      hasInitialized = true;
       void loadThemePreference().then((loaded) => {
         if (loaded !== currentPreference) emit(loaded);
       });

@@ -13,6 +13,7 @@ export default function RootLayout() {
   const systemScheme = useColorScheme();
   const [preference] = useThemePreference();
   const colorScheme = preference === 'system' ? systemScheme : preference;
+  const isLight = colorScheme === 'light';
   const theme = useMoneyTheme();
 
   useEffect(() => {
@@ -21,7 +22,7 @@ export default function RootLayout() {
   }, []);
 
   const navigationTheme = useMemo(() => {
-    const base = colorScheme === 'dark' ? DarkTheme : DefaultTheme;
+    const base = isLight ? DefaultTheme : DarkTheme;
     const resolvedTheme = getMoneyTheme(colorScheme);
     return {
       ...base,
@@ -35,13 +36,13 @@ export default function RootLayout() {
         notification: resolvedTheme.expenseBright,
       },
     };
-  }, [colorScheme]);
+  }, [colorScheme, isLight]);
 
   return (
     <SafeAreaProvider style={{ backgroundColor: theme.background }}>
       <AppProvider>
         <ThemeProvider value={navigationTheme}>
-          <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+          <StatusBar style={isLight ? 'dark' : 'light'} />
           <RootStack />
         </ThemeProvider>
       </AppProvider>

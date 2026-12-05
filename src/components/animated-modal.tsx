@@ -159,7 +159,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
       backgroundColor: theme.elevatedSurface,
       borderRadius: Radii.hero,
       borderWidth: 1,
-      borderColor: theme.divider,
+      borderColor: theme.primaryBorder,
       padding: 20,
       gap: 14,
       overflow: 'hidden',
@@ -172,6 +172,6 @@ const makeStyles = (theme: MoneyThemeColors) =>
       right: 0,
       height: 3.5,
       backgroundColor: theme.primary,
-      experimental_backgroundImage: theme.gradients.heroFinance,
+      experimental_backgroundImage: theme.gradients.progressPrimary,
     },
   });

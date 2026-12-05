@@ -3,6 +3,7 @@ import { EntryItem } from '@/components/entry-item';
 import { UpiAppPicker } from '@/components/upi-app-picker';
 import {
   getCardElevation,
+  getNeonGlow,
   MoneyThemeColors,
   Radii,
   useMoneyTheme,
@@ -386,7 +387,9 @@ export default function NoteDetailScreen() {
                     <AnimatedProgressBar
                       percent={paidProgress}
                       fillColor={theme.heroPositive}
-                      trackColor="rgba(255, 255, 255, 0.22)"
+                      fillGradient={theme.gradients.progressIncome}
+                      trackColor="rgba(255, 255, 255, 0.16)"
+                      glow={theme.mode === 'dark'}
                       height={7}
                     />
                   </View>
@@ -404,7 +407,7 @@ export default function NoteDetailScreen() {
 
                     <View style={styles.heroMetricCard}>
                       <View style={styles.heroMetricLabelRow}>
-                        <View style={[styles.heroDot, { backgroundColor: theme.heroWarning }]} />
+                        <View style={[styles.heroDot, { backgroundColor: theme.expense }]} />
                         <Text style={styles.heroMetricLabel}>PENDING</Text>
                       </View>
                       <Text style={styles.heroMetricValue} numberOfLines={1}>
@@ -520,7 +523,7 @@ export default function NoteDetailScreen() {
                           {
                             key: 'PENDING',
                             label: `Pending (${allNoteEntries.filter((e) => e.status === 'PENDING').length})`,
-                            dotColor: theme.warning,
+                            dotColor: theme.expense,
                           },
                           {
                             key: 'PAID',
@@ -642,6 +645,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       backgroundColor: theme.gradients.heroFinanceFallback,
       experimental_backgroundImage: theme.gradients.heroFinance,
       borderRadius: Radii.hero,
+      borderWidth: 1,
+      borderColor: theme.primaryBorder,
       padding: 20,
       gap: 15,
       ...getCardElevation(theme, 'hero'),
@@ -844,12 +849,12 @@ const makeStyles = (theme: MoneyThemeColors) =>
       flex: 1,
       minHeight: 38,
       borderRadius: Radii.sm,
-      backgroundColor: theme.incomeBright,
+      backgroundColor: theme.incomeActionBg,
       alignItems: 'center',
       justifyContent: 'center',
     },
     bulkPaidText: {
-      color: theme.onPrimary,
+      color: theme.onIncomeAction,
       fontSize: 12.5,
       fontWeight: '800',
     },
@@ -953,9 +958,11 @@ const makeStyles = (theme: MoneyThemeColors) =>
       borderRadius: 20,
       backgroundColor: theme.primary,
       experimental_backgroundImage: theme.gradients.heroFinance,
+      borderWidth: 1,
+      borderColor: theme.primaryBorder,
       alignItems: 'center',
       justifyContent: 'center',
-      ...getCardElevation(theme, 'hero'),
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.45)', 16) : getCardElevation(theme, 'hero')),
     },
     fabPressed: {
       opacity: 0.9,

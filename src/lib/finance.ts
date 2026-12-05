@@ -128,9 +128,9 @@ export function sortEntries(entries: MoneyEntry[], option: SortOption): MoneyEnt
 }
 
 const DEFAULT_STATUS_COLORS: Pick<MoneyThemeColors, 'paid' | 'danger' | 'pending'> = {
-  paid: '#059669',
-  danger: '#E11D48',
-  pending: '#D97706',
+  paid: '#34F5A5',
+  danger: '#FF647C',
+  pending: '#FF647C',
 };
 
 export function getStatusColor(

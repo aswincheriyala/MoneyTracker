@@ -2,6 +2,7 @@ import { CurrencyPickerModal } from '@/components/currency-picker-modal';
 import { UserAvatar } from '@/components/user-avatar';
 import {
   getCardElevation,
+  getNeonGlow,
   MoneyThemeColors,
   Radii,
   useMoneyTheme,
@@ -197,7 +198,7 @@ export default function ProfileScreen() {
           />
           <View style={styles.profileMeta}>
             <Text style={styles.name} numberOfLines={1}>
-              {isGuest ? 'Local Guest Mode' : user?.displayName?.trim() || 'MoneyTracker User'}
+              {isGuest ? 'Local Guest Mode' : user?.displayName?.trim() || 'Chit Note User'}
             </Text>
             <Text style={styles.email} numberOfLines={1}>
               {isGuest ? 'Stored on this device only' : user?.email || 'Google account'}
@@ -540,6 +541,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       backgroundColor: theme.gradients.heroFinanceFallback,
       experimental_backgroundImage: theme.gradients.heroFinance,
       borderRadius: Radii.xl,
+      borderWidth: 1,
+      borderColor: theme.primaryBorder,
       padding: 18,
       justifyContent: 'center',
       gap: 4,
@@ -661,6 +664,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
     },
     segmentPillActive: {
       backgroundColor: theme.primary,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.35)', 10) : {}),
     },
     segmentText: {
       color: theme.textSecondary,

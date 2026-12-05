@@ -1,5 +1,5 @@
 import { AnimatedModal } from '@/components/animated-modal';
-import { MoneyThemeColors, Radii, useMoneyTheme } from '@/constants/money-theme';
+import { getNeonGlow, MoneyThemeColors, Radii, useMoneyTheme } from '@/constants/money-theme';
 import { UpiApp } from '@/lib/upi';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
@@ -181,8 +181,10 @@ const makeStyles = (theme: MoneyThemeColors) =>
       borderColor: theme.divider,
     },
     appRowPressed: {
-      opacity: 0.84,
+      opacity: 0.88,
       backgroundColor: theme.primarySoft,
+      borderColor: theme.primaryBorder,
+      ...(theme.mode === 'dark' ? getNeonGlow('rgba(139, 92, 246, 0.22)', 10) : {}),
     },
     iconFrame: {
       width: 40,

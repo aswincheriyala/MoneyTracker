@@ -14,6 +14,7 @@ export interface MoneyNote {
   userId: string;
   title: string;
   budgetPaise?: number;
+  colorKey?: TextNoteColor;
   createdAt: string;
   updatedAt: string;
 }

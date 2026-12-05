@@ -24,14 +24,12 @@ import {
   View,
 } from 'react-native';
 import Animated, {
-  cancelAnimation,
   Easing,
   interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withDelay,
-  withRepeat,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
@@ -57,10 +55,6 @@ export default function WelcomeScreen() {
   const dockEntrance = useSharedValue(reduceMotion ? 1 : 0);
   const progressFill = useSharedValue(reduceMotion ? 0.75 : 0);
 
-  const orbBreath = useSharedValue(0);
-  const orbCounter = useSharedValue(0);
-  const cardFloat = useSharedValue(0);
-  const pendingHalo = useSharedValue(0);
   const cardPulse = useSharedValue(1);
   const guestScale = useSharedValue(1);
   const googleScale = useSharedValue(1);
@@ -88,62 +82,12 @@ export default function WelcomeScreen() {
     currencyEntrance.value = withDelay(260, withTiming(1, { duration: 520, easing: calmEase }));
     dockEntrance.value = withDelay(360, withTiming(1, { duration: 560, easing: calmEase }));
     progressFill.value = withDelay(320, withTiming(0.75, { duration: 850, easing: calmEase }));
-
-    orbBreath.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 4800, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 4800, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-
-    orbCounter.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 6200, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 6200, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-
-    cardFloat.value = withDelay(
-      650,
-      withRepeat(
-        withSequence(
-          withTiming(1, { duration: 3200, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: 3200, easing: Easing.inOut(Easing.sin) }),
-        ),
-        -1,
-        false,
-      ),
-    );
-
-    pendingHalo.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 1500, easing: Easing.out(Easing.ease) }),
-        withTiming(0, { duration: 1500, easing: Easing.in(Easing.ease) }),
-      ),
-      -1,
-      false,
-    );
-
-    return () => {
-      cancelAnimation(orbBreath);
-      cancelAnimation(orbCounter);
-      cancelAnimation(cardFloat);
-      cancelAnimation(pendingHalo);
-    };
   }, [
     brandEntrance,
     cardEntrance,
-    cardFloat,
     currencyEntrance,
     dockEntrance,
     heroEntrance,
-    orbBreath,
-    orbCounter,
-    pendingHalo,
     progressFill,
     reduceMotion,
     rowOneEntrance,
@@ -162,22 +106,6 @@ export default function WelcomeScreen() {
     );
   }, [cardPulse, currency.code, reduceMotion]);
 
-  const orbTopStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: interpolate(orbBreath.value, [0, 1], [-10, 14]) },
-      { translateX: interpolate(orbBreath.value, [0, 1], [6, -8]) },
-      { scale: interpolate(orbBreath.value, [0, 1], [0.96, 1.05]) },
-    ],
-  }));
-
-  const orbBottomStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: interpolate(orbCounter.value, [0, 1], [12, -12]) },
-      { translateX: interpolate(orbCounter.value, [0, 1], [-8, 8]) },
-      { scale: interpolate(orbCounter.value, [0, 1], [1.04, 0.96]) },
-    ],
-  }));
-
   const brandStyle = useAnimatedStyle(() => ({
     opacity: brandEntrance.value,
     transform: [{ translateY: interpolate(brandEntrance.value, [0, 1], [10, 0]) }],
@@ -191,11 +119,7 @@ export default function WelcomeScreen() {
   const cardStyle = useAnimatedStyle(() => ({
     opacity: cardEntrance.value,
     transform: [
-      {
-        translateY:
-          interpolate(cardEntrance.value, [0, 1], [20, 0]) +
-          interpolate(cardFloat.value, [0, 1], [0, -4]),
-      },
+      { translateY: interpolate(cardEntrance.value, [0, 1], [20, 0]) },
       { scale: interpolate(cardEntrance.value, [0, 1], [0.968, 1]) * cardPulse.value },
     ],
   }));
@@ -212,11 +136,6 @@ export default function WelcomeScreen() {
   const rowTwoStyle = useAnimatedStyle(() => ({
     opacity: rowTwoEntrance.value,
     transform: [{ translateY: interpolate(rowTwoEntrance.value, [0, 1], [8, 0]) }],
-  }));
-
-  const pendingHaloStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(pendingHalo.value, [0, 1], [0.55, 0]),
-    transform: [{ scale: interpolate(pendingHalo.value, [0, 1], [1, 2.3]) }],
   }));
 
   const currencyStyle = useAnimatedStyle(() => ({
@@ -267,10 +186,10 @@ export default function WelcomeScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      {/* Ambient Colorful Background Auras */}
+      {/* Ambient Static Fintech Background Auras */}
       <View style={[StyleSheet.absoluteFill, styles.ambientLayer]} pointerEvents="none">
-        <Animated.View style={[styles.ambientOrbTop, orbTopStyle]} />
-        <Animated.View style={[styles.ambientOrbBottom, orbBottomStyle]} />
+        <View style={styles.ambientOrbTop} />
+        <View style={styles.ambientOrbBottom} />
       </View>
 
       <ScrollView
@@ -283,7 +202,7 @@ export default function WelcomeScreen() {
           <View style={styles.brandMark}>
             <Feather name="layers" size={16} color={theme.onHero} />
           </View>
-          <Text style={styles.brandName}>MONEYTRACKER</Text>
+          <Text style={styles.brandName}>CHIT NOTE</Text>
           <View style={styles.brandTag}>
             <Text style={styles.brandTagText}>LEDGER + NOTES</Text>
           </View>
@@ -339,7 +258,6 @@ export default function WelcomeScreen() {
               <Animated.View style={[styles.previewItem, rowTwoStyle]}>
                 <View style={styles.previewItemLeft}>
                   <View style={styles.pendingDotWrap}>
-                    <Animated.View style={[styles.pendingHalo, pendingHaloStyle]} />
                     <View style={[styles.previewStatusDot, styles.previewDotPending]} />
                   </View>
                   <Text style={styles.previewItemTitle}>Electricity</Text>
@@ -628,6 +546,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       backgroundColor: theme.gradients.heroAuthFallback,
       experimental_backgroundImage: theme.gradients.heroAuth,
       borderRadius: Radii.hero,
+      borderWidth: 1,
+      borderColor: theme.primaryBorder,
       padding: 18,
       gap: 13,
       ...getCardElevation(theme, 'hero'),
@@ -826,6 +746,8 @@ const makeStyles = (theme: MoneyThemeColors) =>
       borderRadius: Radii.lg,
       backgroundColor: theme.gradients.heroFinanceFallback,
       experimental_backgroundImage: theme.gradients.heroFinance,
+      borderWidth: 1,
+      borderColor: theme.primaryBorder,
       justifyContent: 'center',
       alignItems: 'center',
       paddingHorizontal: 18,

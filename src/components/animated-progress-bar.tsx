@@ -1,4 +1,4 @@
-import { useMoneyTheme } from '@/constants/money-theme';
+import { getNeonGlow, useMoneyTheme } from '@/constants/money-theme';
 import { useEffect } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
@@ -12,19 +12,23 @@ import Animated, {
 type AnimatedProgressBarProps = {
   percent: number;
   fillColor?: string;
+  fillGradient?: string;
   trackColor?: string;
   height?: number;
+  glow?: boolean;
   style?: ViewStyle;
 };
 
 const CALM_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 
-/** Smooth non-bouncing animated horizontal progress bar. */
+/** Smooth non-bouncing animated horizontal progress bar with optional gradient & neon glow. */
 export function AnimatedProgressBar({
   percent,
   fillColor,
+  fillGradient,
   trackColor,
   height = 7,
+  glow = false,
   style,
 }: AnimatedProgressBarProps) {
   const theme = useMoneyTheme();
@@ -40,6 +44,7 @@ export function AnimatedProgressBar({
     widthProgress.set(withTiming(clamped, { duration: 480, easing: CALM_EASING }));
   }, [clamped, reduceMotion, widthProgress]);
 
+  const resolvedFill = fillColor ?? theme.primary;
   const fillStyle = useAnimatedStyle(() => ({
     width: `${Math.round(widthProgress.value * 10) / 10}%`,
   }));
@@ -61,7 +66,9 @@ export function AnimatedProgressBar({
           styles.fill,
           {
             borderRadius: height / 2,
-            backgroundColor: fillColor ?? theme.primary,
+            backgroundColor: resolvedFill,
+            ...(fillGradient ? { experimental_backgroundImage: fillGradient } : {}),
+            ...(glow && clamped > 0 ? getNeonGlow(resolvedFill, 8) : {}),
           },
           fillStyle,
         ]}
@@ -124,7 +131,7 @@ export function MultiSegmentBar({
             {
               flex: segment.value,
               backgroundColor: segment.color,
-              marginLeft: index > 0 ? 2 : 0,
+              marginLeft: index > 0 ? 2.5 : 0,
             },
           ]}
         />
@@ -145,9 +152,10 @@ const styles = StyleSheet.create({
     width: '100%',
     flexDirection: 'row',
     overflow: 'hidden',
+    padding: 1.5,
   },
   segmentPiece: {
     height: '100%',
-    borderRadius: 2,
+    borderRadius: 99,
   },
 });
