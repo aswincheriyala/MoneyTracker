@@ -1,11 +1,21 @@
 import { AnimatedModal } from '@/components/animated-modal';
+import {
+  AnimatedProgressBar,
+  MultiSegmentBar,
+  SegmentSlice,
+} from '@/components/animated-progress-bar';
 import { NoteCard } from '@/components/note-card';
 import { SyncLoader } from '@/components/sync-loader';
 import { UserAvatar } from '@/components/user-avatar';
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import {
+  getCardElevation,
+  MoneyThemeColors,
+  Radii,
+  useMoneyTheme,
+} from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { useCurrencyPreference } from '@/lib/currency-preference';
-import { formatCurrency, getNoteSummary, toPaise } from '@/lib/finance';
+import { calculateDashboard, formatCurrency, getNoteSummary, toPaise } from '@/lib/finance';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +24,6 @@ import {
   Alert,
   FlatList,
   Keyboard,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -59,7 +68,6 @@ export default function HomeScreen() {
   const trimmedQuery = query.trim();
   const hasSearchQuery = trimmedQuery.length > 0;
 
-  // Sort without mutating state, and filter efficiently
   const filteredNotes = useMemo(() => {
     const lower = trimmedQuery.toLowerCase();
     const matching = lower
@@ -71,11 +79,63 @@ export default function HomeScreen() {
     );
   }, [notes, trimmedQuery]);
 
-  // Overall tracked total for quick glance
-  const totalTracked = useMemo(
-    () => notes.reduce((acc, note) => acc + getNoteSummary(note, entries).totalPaise, 0),
-    [notes, entries],
+  const dashboard = useMemo(() => calculateDashboard(entries), [entries]);
+  const paidPercent = Math.min(Math.max(Math.round(dashboard.paidPercent), 0), 100);
+  const activeItemCount = useMemo(
+    () => entries.filter((entry) => entry.status !== 'CANCELLED').length,
+    [entries],
   );
+  const pendingItemCount = useMemo(
+    () => entries.filter((entry) => entry.status === 'PENDING').length,
+    [entries],
+  );
+  const totalBudgetPaise = useMemo(
+    () =>
+      notes.reduce(
+        (sum, note) => sum + (note.budgetPaise && note.budgetPaise > 0 ? note.budgetPaise : 0),
+        0,
+      ),
+    [notes],
+  );
+
+  // Accurate real-data ledger spending breakdown
+  const breakdownSlices = useMemo(() => {
+    const withTotals = notes
+      .map((note) => ({
+        id: note.id,
+        title: note.title,
+        totalPaise: getNoteSummary(note, entries).totalPaise,
+      }))
+      .filter((item) => item.totalPaise > 0)
+      .sort((a, b) => b.totalPaise - a.totalPaise);
+
+    if (withTotals.length < 2 || dashboard.totalPaise <= 0) return [];
+
+    const top = withTotals.slice(0, 4);
+    const restTotal = withTotals.slice(4).reduce((sum, item) => sum + item.totalPaise, 0);
+
+    const items: (SegmentSlice & { label: string; sharePercent: number })[] = top.map(
+      (item, idx) => ({
+        key: item.id,
+        label: item.title,
+        value: item.totalPaise,
+        color: theme.chartPalette[idx % theme.chartPalette.length],
+        sharePercent: Math.round((item.totalPaise / dashboard.totalPaise) * 100),
+      }),
+    );
+
+    if (restTotal > 0) {
+      items.push({
+        key: 'other',
+        label: 'Other',
+        value: restTotal,
+        color: theme.textTertiary,
+        sharePercent: Math.max(1, Math.round((restTotal / dashboard.totalPaise) * 100)),
+      });
+    }
+
+    return items;
+  }, [dashboard.totalPaise, entries, notes, theme.chartPalette, theme.textTertiary]);
 
   const avatarInitial = useMemo(() => {
     if (user?.isGuest) return 'C';
@@ -281,10 +341,11 @@ export default function HomeScreen() {
   }, [selectedNoteIds, isDeletingSelected, deleteNotes]);
 
   const renderNoteItem = useCallback(
-    ({ item: note }: { item: (typeof filteredNotes)[number] }) => (
+    ({ item: note, index }: { item: (typeof filteredNotes)[number]; index: number }) => (
       <NoteCard
         note={note}
         entries={entries}
+        accentIndex={index}
         onPress={() => handleNotePress(note.id)}
         onLongPress={() => startNoteSelection(note.id)}
         selected={selectedNoteIds.has(note.id)}
@@ -317,13 +378,39 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         renderItem={renderNoteItem}
         ListHeaderComponent={
-          <View>
+          <View style={styles.headerStack}>
             {/* Top Identity Header */}
             <View style={styles.headerRow}>
               <View style={styles.headerContent}>
-                <Text style={styles.eyebrow}>{user?.isGuest ? 'LOCAL MODE' : 'WELCOME BACK'}</Text>
+                <View style={styles.eyebrowRow}>
+                  <View
+                    style={[
+                      styles.modePill,
+                      {
+                        backgroundColor: user?.isGuest ? theme.warningSoft : theme.primarySoft,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.modeDot,
+                        {
+                          backgroundColor: user?.isGuest ? theme.warning : theme.incomeBright,
+                        },
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.eyebrowText,
+                        { color: user?.isGuest ? theme.warning : theme.primaryText },
+                      ]}
+                    >
+                      {user?.isGuest ? 'LOCAL MODE' : 'CLOUD SYNCED'}
+                    </Text>
+                  </View>
+                </View>
                 <Text style={styles.title} numberOfLines={1}>
-                  {user?.isGuest ? 'Chit Note' : user?.displayName?.trim() || 'Chit Note'}
+                  {user?.isGuest ? 'MoneyTracker' : user?.displayName?.trim() || 'MoneyTracker'}
                 </Text>
               </View>
 
@@ -336,42 +423,136 @@ export default function HomeScreen() {
                 <UserAvatar
                   uri={user?.isGuest ? undefined : user?.avatarUrl}
                   fallbackText={avatarInitial}
-                  size={38}
+                  size={40}
                 />
               </Pressable>
             </View>
 
-            {/* Quick Summary Strip (shown when notes exist) */}
+            {/* Vibrant Gradient Financial Overview */}
             {notes.length > 0 && (
-              <View style={styles.summaryStrip}>
-                <View style={styles.summaryPrimary}>
-                  <Text style={styles.summaryPrimaryLabel}>TOTAL TRACKED</Text>
-                  <Text style={styles.summaryPrimaryValue} numberOfLines={1} adjustsFontSizeToFit>
-                    {formatCurrency(totalTracked, currency.code)}
-                  </Text>
+              <>
+                <View style={styles.heroCard}>
+                  <View style={styles.heroTopRow}>
+                    <View style={styles.heroLabelBlock}>
+                      <Text style={styles.heroEyebrow}>TOTAL TRACKED</Text>
+                      <Text style={styles.heroAmount} numberOfLines={1} adjustsFontSizeToFit>
+                        {formatCurrency(dashboard.totalPaise, currency.code)}
+                      </Text>
+                    </View>
+
+                    <View style={styles.heroLedgerPill}>
+                      <Feather name="layers" size={12} color={theme.onHeroMuted} />
+                      <Text style={styles.heroLedgerPillText}>
+                        {notes.length} {notes.length === 1 ? 'ledger' : 'ledgers'} · {activeItemCount}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.heroProgressWrap}>
+                    <View style={styles.heroProgressLabels}>
+                      <Text style={styles.heroProgressTitle}>Overall settlement</Text>
+                      <Text style={styles.heroProgressPct}>{paidPercent}% paid</Text>
+                    </View>
+                    <AnimatedProgressBar
+                      percent={paidPercent}
+                      fillColor={theme.heroPositive}
+                      trackColor="rgba(255, 255, 255, 0.22)"
+                      height={7}
+                    />
+                  </View>
+
+                  {totalBudgetPaise > 0 && (
+                    <View style={styles.heroBudgetBanner}>
+                      <View style={styles.heroBudgetLeft}>
+                        <Feather name="trending-up" size={13} color={theme.heroPositive} />
+                        <Text style={styles.heroBudgetLabel}>Total Money In</Text>
+                      </View>
+                      <Text style={styles.heroBudgetAmount}>
+                        {formatCurrency(totalBudgetPaise, currency.code)}
+                      </Text>
+                    </View>
+                  )}
                 </View>
-                <View style={styles.summaryDivider} />
-                <View style={styles.summarySecondary}>
-                  <Text style={styles.summarySecondaryLabel}>NOTES</Text>
-                  <Text style={styles.summarySecondaryValue}>{notes.length}</Text>
+
+                {/* Bento Summary Row: Paid vs Pending */}
+                <View style={styles.bentoRow}>
+                  <View style={[styles.bentoCard, styles.bentoPaid]}>
+                    <View style={styles.bentoHeader}>
+                      <View style={[styles.bentoIcon, { backgroundColor: theme.incomeBright }]}>
+                        <Feather name="check" size={13} color={theme.onHero} />
+                      </View>
+                      <Text style={[styles.bentoLabel, { color: theme.income }]}>PAID</Text>
+                    </View>
+                    <Text style={styles.bentoValue} numberOfLines={1} adjustsFontSizeToFit>
+                      {formatCurrency(dashboard.paidPaise, currency.code)}
+                    </Text>
+                    <Text style={styles.bentoSub}>{paidPercent}% of active spend</Text>
+                  </View>
+
+                  <View style={[styles.bentoCard, styles.bentoPending]}>
+                    <View style={styles.bentoHeader}>
+                      <View style={[styles.bentoIcon, { backgroundColor: theme.warning }]}>
+                        <Feather name="clock" size={13} color={theme.onHero} />
+                      </View>
+                      <Text style={[styles.bentoLabel, { color: theme.warning }]}>PENDING</Text>
+                    </View>
+                    <Text style={styles.bentoValue} numberOfLines={1} adjustsFontSizeToFit>
+                      {formatCurrency(dashboard.pendingPaise, currency.code)}
+                    </Text>
+                    <Text style={styles.bentoSub}>
+                      {pendingItemCount} {pendingItemCount === 1 ? 'item due' : 'items due'}
+                    </Text>
+                  </View>
                 </View>
-              </View>
+
+                {/* Ledger Distribution Visualization (when 2+ active ledgers) */}
+                {breakdownSlices.length >= 2 && (
+                  <View style={styles.chartCard}>
+                    <View style={styles.chartHeader}>
+                      <View style={styles.chartTitleRow}>
+                        <View style={styles.chartIconBadge}>
+                          <Feather name="pie-chart" size={13} color={theme.primaryText} />
+                        </View>
+                        <Text style={styles.chartTitle}>Spending by ledger</Text>
+                      </View>
+                      <Text style={styles.chartHint}>Active share</Text>
+                    </View>
+
+                    <MultiSegmentBar segments={breakdownSlices} height={11} />
+
+                    <View style={styles.legendGrid}>
+                      {breakdownSlices.map((slice) => (
+                        <View key={slice.key} style={styles.legendItem}>
+                          <View style={[styles.legendDot, { backgroundColor: slice.color }]} />
+                          <Text style={styles.legendName} numberOfLines={1}>
+                            {slice.label}
+                          </Text>
+                          <Text style={styles.legendPct}>{slice.sharePercent}%</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )}
+              </>
             )}
 
-            {/* Initial Cloud Sync Status Banner when cached/local notes exist */}
+            {/* Cloud Syncing Banner */}
             {initialSyncing && notes.length > 0 && (
               <View style={styles.syncingBanner}>
-                <ActivityIndicator size="small" color={theme.pine} />
-                <Text style={styles.syncingBannerText}>Syncing your notes from cloud…</Text>
+                <ActivityIndicator size="small" color={theme.primary} />
+                <Text style={styles.syncingBannerText}>Syncing your ledgers from cloud…</Text>
               </View>
             )}
 
             {/* Gentle Cloud Backup Prompt for Guest Users */}
             {user?.isGuest && notes.length > 0 && !isBackupBannerDismissed && (
               <View style={styles.backupBanner}>
+                <View style={styles.backupIconWrap}>
+                  <Feather name="shield" size={16} color={theme.warning} />
+                </View>
                 <View style={styles.backupBannerCopy}>
                   <Text style={styles.backupBannerTitle}>Saved on this device only</Text>
-                  <Text style={styles.backupBannerBody}>Link Google anytime to back up your notes.</Text>
+                  <Text style={styles.backupBannerBody}>Link Google anytime to back up safely.</Text>
                 </View>
                 <Pressable
                   style={({ pressed }) => [
@@ -384,7 +565,7 @@ export default function HomeScreen() {
                   accessibilityRole="button"
                 >
                   {isLinkingGoogle ? (
-                    <ActivityIndicator size="small" color={theme.surface} />
+                    <ActivityIndicator size="small" color={theme.onPrimary} />
                   ) : (
                     <Text style={styles.backupBannerButtonText}>Back up</Text>
                   )}
@@ -395,7 +576,7 @@ export default function HomeScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Dismiss backup reminder"
                 >
-                  <Feather name="x" size={16} color={theme.muted} />
+                  <Feather name="x" size={16} color={theme.textSecondary} />
                 </Pressable>
               </View>
             )}
@@ -403,18 +584,23 @@ export default function HomeScreen() {
             {/* Search & Create Toolbar */}
             <View style={styles.toolbar}>
               <View style={styles.searchContainer}>
-                <Feather name="search" size={16} color={theme.muted} style={styles.searchIcon} />
+                <Feather
+                  name="search"
+                  size={16}
+                  color={theme.textTertiary}
+                  style={styles.searchIcon}
+                />
                 <TextInput
                   key="search-input-field-notes-list"
                   ref={searchInputRef}
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Search notes…"
-                  placeholderTextColor={theme.quiet}
+                  placeholder="Search ledgers…"
+                  placeholderTextColor={theme.textTertiary}
                   style={styles.searchInput}
                   returnKeyType="search"
                   autoCorrect={false}
-                  accessibilityLabel="Search notes"
+                  accessibilityLabel="Search ledgers"
                 />
                 {hasSearchQuery && (
                   <Pressable
@@ -424,7 +610,7 @@ export default function HomeScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Clear search"
                   >
-                    <Feather name="x" size={12} color={theme.muted} />
+                    <Feather name="x" size={12} color={theme.textSecondary} />
                   </Pressable>
                 )}
               </View>
@@ -434,11 +620,12 @@ export default function HomeScreen() {
                 onPress={handleCreateNote}
                 accessibilityRole="button"
               >
-                <Text style={styles.primaryText}>+ New</Text>
+                <Feather name="plus" size={16} color={theme.onPrimary} />
+                <Text style={styles.primaryText}>New</Text>
               </Pressable>
             </View>
 
-            {/* Contextual Selection Bar vs Section Title */}
+            {/* Selection Bar vs Section Heading */}
             {selectionMode ? (
               <View style={styles.selectionToolbar}>
                 <View style={styles.selectionInfo}>
@@ -468,7 +655,7 @@ export default function HomeScreen() {
                   disabled={isDeletingSelected}
                 >
                   {isDeletingSelected ? (
-                    <ActivityIndicator size="small" color={theme.surface} />
+                    <ActivityIndicator size="small" color={theme.onPrimary} />
                   ) : (
                     <Text style={styles.deleteSelectedText}>Delete</Text>
                   )}
@@ -477,7 +664,7 @@ export default function HomeScreen() {
             ) : (
               <View style={styles.listHeading}>
                 <Text style={styles.listTitle}>
-                  {hasSearchQuery ? 'Search results' : 'Your notes'}
+                  {hasSearchQuery ? 'Matching ledgers' : 'Your ledgers'}
                 </Text>
                 <View style={styles.countPill}>
                   <Text style={styles.countPillText}>{filteredNotes.length}</Text>
@@ -493,20 +680,20 @@ export default function HomeScreen() {
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}>
                 <Feather
-                  name={hasSearchQuery ? 'search' : 'file-plus'}
-                  size={22}
-                  color={theme.pine}
+                  name={hasSearchQuery ? 'search' : 'pie-chart'}
+                  size={24}
+                  color={theme.primaryText}
                 />
               </View>
 
               <Text style={styles.emptyTitle}>
-                {hasSearchQuery ? 'No matching notes' : 'A fresh start'}
+                {hasSearchQuery ? 'No matching ledgers' : 'Build your first ledger'}
               </Text>
 
               <Text style={styles.emptyBody}>
                 {hasSearchQuery
                   ? `Nothing matched "${trimmedQuery}". Try a different keyword.`
-                  : 'Create your first note to organize expenses, recurring bills, payments, and financial goals.'}
+                  : 'Group monthly bills, shared trips, and daily expenses into clear, trackable ledgers.'}
               </Text>
 
               {hasSearchQuery ? (
@@ -518,10 +705,11 @@ export default function HomeScreen() {
                 </Pressable>
               ) : (
                 <Pressable
-                  style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.primaryButtonWide, pressed && styles.pressed]}
                   onPress={handleCreateNote}
                 >
-                  <Text style={styles.primaryText}>+ Create your first note</Text>
+                  <Feather name="plus" size={16} color={theme.onPrimary} />
+                  <Text style={styles.primaryText}>Create first ledger</Text>
                 </Pressable>
               )}
             </View>
@@ -590,29 +778,36 @@ function NoteComposer({
     return () => clearTimeout(focusTimer);
   }, [visible, inputRef, budgetInputRef]);
 
-  const modalHeading = isEditing ? 'Edit note' : isCloning ? 'Duplicate note' : 'New note';
-  const submitLabel = isEditing ? 'Save' : isCloning ? 'Create copy' : 'Create';
+  const modalHeading = isEditing ? 'Edit ledger' : isCloning ? 'Duplicate ledger' : 'New ledger';
+  const submitLabel = isEditing ? 'Save changes' : isCloning ? 'Create copy' : 'Create ledger';
 
   return (
     <AnimatedModal visible={visible} onClose={onClose}>
-      <Text style={styles.modalTitle}>{modalHeading}</Text>
-      <Text style={styles.modalSubtitle}>
-        {isEditing
-          ? 'Update the name or starting amount for this note.'
-          : isCloning
-            ? 'All entries from the original note will be copied.'
-            : 'Name your note and optionally set a starting lump sum.'}
-      </Text>
+      <View style={styles.modalTitleRow}>
+        <View style={styles.modalBadge}>
+          <Feather name={isEditing ? 'edit-3' : isCloning ? 'copy' : 'folder-plus'} size={17} color={theme.primaryText} />
+        </View>
+        <View style={styles.modalTitleCopy}>
+          <Text style={styles.modalTitle}>{modalHeading}</Text>
+          <Text style={styles.modalSubtitle}>
+            {isEditing
+              ? 'Update the name or starting budget for this ledger.'
+              : isCloning
+                ? 'All entries from the original ledger will be copied.'
+                : 'Name your ledger and optionally set incoming money.'}
+          </Text>
+        </View>
+      </View>
 
       <View style={styles.modalFieldGroup}>
-        <Text style={styles.modalFieldLabel}>NOTE NAME</Text>
+        <Text style={styles.modalFieldLabel}>LEDGER NAME</Text>
         <TextInput
           key="note-composer-title-input"
           ref={inputRef}
           value={title}
           onChangeText={onChangeTitle}
-          placeholder="e.g. Monthly Groceries, Goa Trip…"
-          placeholderTextColor={theme.quiet}
+          placeholder="e.g. Monthly Bills, Goa Trip…"
+          placeholderTextColor={theme.textTertiary}
           style={styles.modalInput}
           returnKeyType="next"
           onSubmitEditing={() => budgetInputRef.current?.focus()}
@@ -621,9 +816,11 @@ function NoteComposer({
       </View>
 
       <View style={styles.modalFieldGroup}>
-        <Text style={styles.modalFieldLabel}>AMOUNT IN / BUDGET (OPTIONAL)</Text>
+        <Text style={styles.modalFieldLabel}>MONEY IN / BUDGET (OPTIONAL)</Text>
         <View style={styles.modalBudgetRow}>
-          <Text style={styles.modalCurrency}>{currency.symbol}</Text>
+          <View style={styles.modalCurrencyBadge}>
+            <Text style={styles.modalCurrency}>{currency.symbol}</Text>
+          </View>
           <TextInput
             key="note-composer-budget-input"
             ref={budgetInputRef}
@@ -631,7 +828,7 @@ function NoteComposer({
             onChangeText={onChangeBudget}
             placeholder="e.g. 5000"
             keyboardType="decimal-pad"
-            placeholderTextColor={theme.quiet}
+            placeholderTextColor={theme.textTertiary}
             style={styles.modalBudgetInput}
             returnKeyType="done"
             onSubmitEditing={onSubmit}
@@ -645,7 +842,7 @@ function NoteComposer({
               accessibilityRole="button"
               accessibilityLabel="Clear budget"
             >
-              <Feather name="x" size={14} color={theme.muted} />
+              <Feather name="x" size={14} color={theme.textSecondary} />
             </Pressable>
           )}
         </View>
@@ -670,7 +867,7 @@ function NoteComposer({
           disabled={isSubmitting}
         >
           {isSubmitting ? (
-            <ActivityIndicator size="small" color={theme.surface} />
+            <ActivityIndicator size="small" color={theme.onPrimary} />
           ) : (
             <Text style={styles.modalPrimaryText}>{submitLabel}</Text>
           )}
@@ -684,256 +881,408 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: theme.canvas,
+      backgroundColor: theme.background,
     },
     content: {
       paddingHorizontal: 18,
-      paddingTop: 12,
-      paddingBottom: 32,
-      gap: 12,
+      paddingTop: 10,
+      paddingBottom: 36,
+    },
+    headerStack: {
+      gap: 14,
+      marginBottom: 14,
     },
 
-    /* Header */
+    /* Top Header */
     headerRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 16,
       gap: 12,
     },
     headerContent: {
       flex: 1,
+      gap: 4,
     },
-    eyebrow: {
-      color: theme.clay,
-      fontSize: 10,
-      fontWeight: '700',
-      letterSpacing: 1.1,
-      marginBottom: 2,
+    eyebrowRow: {
+      flexDirection: 'row',
     },
-    title: {
-      fontSize: 26,
-      fontWeight: '800',
-      color: theme.ink,
-      letterSpacing: -0.6,
-    },
-
-    /* Summary Strip */
-    summaryStrip: {
+    modePill: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: theme.pine,
-      borderRadius: 16,
-      paddingVertical: 14,
-      paddingHorizontal: 18,
-      marginBottom: 16,
-      ...Platform.select({
-        ios: {
-          shadowColor: theme.pine,
-          shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.2,
-          shadowRadius: 10,
-        },
-        android: {
-          elevation: 3,
-        },
-      }),
+      gap: 5,
+      paddingHorizontal: 9,
+      paddingVertical: 3.5,
+      borderRadius: Radii.pill,
     },
-    summaryPrimary: {
-      flex: 1,
-      paddingRight: 12,
+    modeDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
     },
-    summaryPrimaryLabel: {
-      color: theme.surface,
-      opacity: 0.75,
+    eyebrowText: {
       fontSize: 10,
-      fontWeight: '700',
-      letterSpacing: 0.8,
-    },
-    summaryPrimaryValue: {
-      color: theme.surface,
-      fontSize: 21,
       fontWeight: '800',
-      fontVariant: ['tabular-nums'],
-      letterSpacing: -0.4,
-      marginTop: 2,
+      letterSpacing: 0.7,
     },
-    summaryDivider: {
-      width: 1,
-      height: 30,
-      backgroundColor: theme.surface,
-      opacity: 0.2,
-      marginHorizontal: 14,
-    },
-    summarySecondary: {
-      alignItems: 'flex-end',
-    },
-    summarySecondaryLabel: {
-      color: theme.surface,
-      opacity: 0.75,
-      fontSize: 10,
-      fontWeight: '700',
-      letterSpacing: 0.8,
-    },
-    summarySecondaryValue: {
-      color: theme.surface,
-      fontSize: 20,
+    title: {
+      color: theme.textPrimary,
+      fontSize: 28,
       fontWeight: '800',
-      marginTop: 2,
+      letterSpacing: -0.7,
     },
 
-    /* Guest Backup Banner */
+    /* Gradient Hero Overview */
+    heroCard: {
+      backgroundColor: theme.gradients.heroFinanceFallback,
+      experimental_backgroundImage: theme.gradients.heroFinance,
+      borderRadius: Radii.hero,
+      padding: 20,
+      gap: 16,
+      ...getCardElevation(theme, 'hero'),
+    },
+    heroTopRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      gap: 10,
+    },
+    heroLabelBlock: {
+      flex: 1,
+      gap: 4,
+    },
+    heroEyebrow: {
+      color: theme.onHeroMuted,
+      fontSize: 10.5,
+      fontWeight: '800',
+      letterSpacing: 1,
+    },
+    heroAmount: {
+      color: theme.onHero,
+      fontSize: 34,
+      fontWeight: '800',
+      letterSpacing: -1,
+      fontVariant: ['tabular-nums'],
+    },
+    heroLedgerPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: 'rgba(255, 255, 255, 0.16)',
+      borderRadius: Radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    heroLedgerPillText: {
+      color: theme.onHero,
+      fontSize: 11.5,
+      fontWeight: '700',
+    },
+    heroProgressWrap: {
+      gap: 7,
+    },
+    heroProgressLabels: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    heroProgressTitle: {
+      color: theme.onHeroMuted,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    heroProgressPct: {
+      color: theme.heroPositive,
+      fontSize: 12.5,
+      fontWeight: '800',
+      fontVariant: ['tabular-nums'],
+    },
+    heroBudgetBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: 'rgba(255, 255, 255, 0.13)',
+      borderRadius: Radii.md,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+    },
+    heroBudgetLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    heroBudgetLabel: {
+      color: theme.heroInfo,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    heroBudgetAmount: {
+      color: theme.onHero,
+      fontSize: 14,
+      fontWeight: '800',
+      fontVariant: ['tabular-nums'],
+    },
+
+    /* Bento Cards */
+    bentoRow: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    bentoCard: {
+      flex: 1,
+      borderRadius: Radii.xl,
+      padding: 15,
+      gap: 6,
+      borderWidth: 1,
+      ...getCardElevation(theme, 'subtle'),
+    },
+    bentoPaid: {
+      backgroundColor: theme.incomeSoft,
+      borderColor: theme.incomeBorder,
+    },
+    bentoPending: {
+      backgroundColor: theme.warningSoft,
+      borderColor: theme.warningBorder,
+    },
+    bentoHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+    },
+    bentoIcon: {
+      width: 24,
+      height: 24,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    bentoLabel: {
+      fontSize: 10.5,
+      fontWeight: '800',
+      letterSpacing: 0.8,
+    },
+    bentoValue: {
+      color: theme.textPrimary,
+      fontSize: 21,
+      fontWeight: '800',
+      letterSpacing: -0.5,
+      fontVariant: ['tabular-nums'],
+      marginTop: 2,
+    },
+    bentoSub: {
+      color: theme.textSecondary,
+      fontSize: 11.5,
+      fontWeight: '600',
+    },
+
+    /* Ledger Distribution Chart */
+    chartCard: {
+      backgroundColor: theme.surface,
+      borderRadius: Radii.xl,
+      borderWidth: 1,
+      borderColor: theme.divider,
+      padding: 16,
+      gap: 12,
+      ...getCardElevation(theme, 'subtle'),
+    },
+    chartHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    chartTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    chartIconBadge: {
+      width: 26,
+      height: 26,
+      borderRadius: 8,
+      backgroundColor: theme.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    chartTitle: {
+      color: theme.textPrimary,
+      fontSize: 14.5,
+      fontWeight: '700',
+    },
+    chartHint: {
+      color: theme.textTertiary,
+      fontSize: 11.5,
+      fontWeight: '600',
+    },
+    legendGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 10,
+    },
+    legendItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      width: '47%',
+    },
+    legendDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+    },
+    legendName: {
+      flex: 1,
+      color: theme.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    legendPct: {
+      color: theme.textPrimary,
+      fontSize: 12,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+
+    /* Banners */
     syncingBanner: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      backgroundColor: theme.surface,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: theme.line,
+      backgroundColor: theme.primarySoft,
+      borderRadius: Radii.lg,
       paddingHorizontal: 14,
-      paddingVertical: 10,
-      marginBottom: 14,
+      paddingVertical: 11,
     },
     syncingBannerText: {
-      color: theme.ink,
+      color: theme.primaryText,
       fontSize: 13,
-      fontWeight: '600',
+      fontWeight: '700',
     },
     backupBanner: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: theme.surface,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: theme.line,
-      paddingHorizontal: 14,
-      paddingVertical: 11,
-      marginBottom: 14,
       gap: 10,
+      backgroundColor: theme.warningSoft,
+      borderRadius: Radii.lg,
+      borderWidth: 1,
+      borderColor: theme.warningBorder,
+      paddingHorizontal: 13,
+      paddingVertical: 11,
+    },
+    backupIconWrap: {
+      width: 32,
+      height: 32,
+      borderRadius: 10,
+      backgroundColor: theme.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     backupBannerCopy: {
       flex: 1,
       gap: 1,
     },
     backupBannerTitle: {
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 13,
       fontWeight: '700',
     },
     backupBannerBody: {
-      color: theme.muted,
-      fontSize: 11,
+      color: theme.textSecondary,
+      fontSize: 11.5,
     },
     backupBannerButton: {
-      backgroundColor: theme.pine,
-      borderRadius: 10,
+      backgroundColor: theme.primary,
+      borderRadius: Radii.pill,
       paddingHorizontal: 12,
-      minHeight: 32,
-      minWidth: 72,
-      justifyContent: 'center',
+      paddingVertical: 7,
+      minWidth: 68,
       alignItems: 'center',
     },
     backupBannerButtonText: {
-      color: theme.surface,
+      color: theme.onPrimary,
       fontSize: 12,
       fontWeight: '700',
     },
 
-    /* Search & Create */
+    /* Toolbar */
     toolbar: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      marginBottom: 18,
     },
     searchContainer: {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: theme.surface,
-      borderRadius: 14,
+      borderRadius: Radii.md,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
       paddingHorizontal: 12,
-      height: 46,
+      minHeight: 46,
+      ...getCardElevation(theme, 'subtle'),
     },
     searchIcon: {
       marginRight: 8,
     },
     searchInput: {
       flex: 1,
-      color: theme.ink,
-      fontSize: 14,
-      paddingVertical: 0,
+      color: theme.textPrimary,
+      fontSize: 14.5,
+      paddingVertical: 10,
     },
     clearSearchButton: {
-      width: 20,
-      height: 20,
-      borderRadius: 10,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
       backgroundColor: theme.surfaceSoft,
       alignItems: 'center',
       justifyContent: 'center',
-      marginLeft: 6,
     },
     primaryButton: {
-      backgroundColor: theme.pine,
-      paddingHorizontal: 18,
-      height: 46,
-      borderRadius: 14,
-      justifyContent: 'center',
+      flexDirection: 'row',
       alignItems: 'center',
+      gap: 5,
+      minHeight: 46,
+      backgroundColor: theme.primary,
+      paddingHorizontal: 16,
+      borderRadius: Radii.md,
+      justifyContent: 'center',
+      ...getCardElevation(theme, 'card'),
+    },
+    primaryButtonWide: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 48,
+      backgroundColor: theme.primary,
+      paddingHorizontal: 20,
+      borderRadius: Radii.md,
+      justifyContent: 'center',
+      marginTop: 6,
     },
     primaryText: {
-      color: theme.surface,
-      fontWeight: '700',
+      color: theme.onPrimary,
+      fontWeight: '800',
       fontSize: 14,
     },
     pressed: {
-      opacity: 0.82,
-      transform: [{ scale: 0.98 }],
+      opacity: 0.85,
     },
     buttonDisabled: {
-      opacity: 0.55,
+      opacity: 0.6,
     },
 
-    /* List Heading & Selection Bar */
-    listHeading: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginBottom: 2,
-    },
-    listTitle: {
-      fontSize: 16,
-      fontWeight: '800',
-      color: theme.ink,
-      letterSpacing: -0.3,
-    },
-    countPill: {
-      backgroundColor: theme.surfaceSoft,
-      borderWidth: 1,
-      borderColor: theme.line,
-      paddingHorizontal: 8,
-      paddingVertical: 2,
-      borderRadius: 10,
-    },
-    countPillText: {
-      color: theme.ink,
-      fontSize: 11,
-      fontWeight: '700',
-    },
+    /* Selection Toolbar & List Heading */
     selectionToolbar: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
+      gap: 10,
+      backgroundColor: theme.primarySoft,
+      borderRadius: Radii.lg,
+      borderWidth: 1,
+      borderColor: theme.primary,
       paddingHorizontal: 14,
       paddingVertical: 10,
-      marginBottom: 2,
-      backgroundColor: theme.surface,
-      borderWidth: 1,
-      borderColor: theme.pine,
-      borderRadius: 14,
     },
     selectionInfo: {
       flex: 1,
@@ -942,173 +1291,217 @@ const makeStyles = (theme: MoneyThemeColors) =>
       gap: 10,
     },
     selectionCount: {
-      color: theme.ink,
-      fontSize: 13,
+      color: theme.textPrimary,
+      fontSize: 14,
       fontWeight: '800',
     },
     selectAllLink: {
-      color: theme.pine,
-      fontSize: 12,
+      color: theme.primaryText,
+      fontSize: 13,
       fontWeight: '700',
     },
     cancelSelectionText: {
-      color: theme.muted,
+      color: theme.textSecondary,
       fontSize: 13,
       fontWeight: '600',
-      paddingVertical: 6,
     },
     deleteSelectedButton: {
-      backgroundColor: theme.danger,
-      borderRadius: 10,
-      paddingHorizontal: 14,
-      minHeight: 34,
-      minWidth: 68,
-      justifyContent: 'center',
+      backgroundColor: theme.error,
+      borderRadius: Radii.sm,
+      paddingHorizontal: 12,
+      paddingVertical: 6.5,
+      minWidth: 64,
       alignItems: 'center',
     },
     deleteSelectedText: {
-      color: theme.surface,
+      color: theme.onPrimary,
+      fontSize: 12.5,
+      fontWeight: '800',
+    },
+
+    listHeading: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 2,
+    },
+    listTitle: {
+      color: theme.textPrimary,
+      fontSize: 17,
+      fontWeight: '800',
+      letterSpacing: -0.3,
+    },
+    countPill: {
+      backgroundColor: theme.primarySoft,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 3,
+    },
+    countPillText: {
+      color: theme.primaryText,
       fontSize: 12,
-      fontWeight: '700',
+      fontWeight: '800',
     },
 
     /* Empty State */
     emptyState: {
       backgroundColor: theme.surface,
-      borderRadius: 20,
+      borderRadius: Radii.hero,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
       paddingHorizontal: 24,
       paddingVertical: 36,
       alignItems: 'center',
-      justifyContent: 'center',
       gap: 12,
-      marginTop: 6,
+      ...getCardElevation(theme, 'card'),
     },
     emptyIcon: {
-      width: 54,
-      height: 54,
+      width: 58,
+      height: 58,
       borderRadius: 18,
-      backgroundColor: theme.surfaceSoft,
-      justifyContent: 'center',
+      backgroundColor: theme.primarySoft,
       alignItems: 'center',
-    },
-    emptyTitle: {
-      fontSize: 19,
-      fontWeight: '800',
-      color: theme.ink,
-      letterSpacing: -0.3,
-    },
-    emptyBody: {
-      textAlign: 'center',
-      color: theme.muted,
-      fontSize: 13,
-      lineHeight: 20,
+      justifyContent: 'center',
       marginBottom: 4,
     },
+    emptyTitle: {
+      color: theme.textPrimary,
+      fontSize: 19,
+      fontWeight: '800',
+      textAlign: 'center',
+    },
+    emptyBody: {
+      color: theme.textSecondary,
+      fontSize: 13.5,
+      lineHeight: 20,
+      textAlign: 'center',
+      maxWidth: 290,
+    },
     secondaryEmptyButton: {
+      borderRadius: Radii.md,
       backgroundColor: theme.surfaceSoft,
-      borderWidth: 1,
-      borderColor: theme.line,
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      borderRadius: 12,
+      paddingHorizontal: 18,
+      paddingVertical: 11,
+      marginTop: 4,
     },
     secondaryEmptyText: {
-      color: theme.ink,
-      fontSize: 13,
+      color: theme.textPrimary,
       fontWeight: '700',
+      fontSize: 13.5,
     },
 
-    /* Composer Modal */
+    /* Modal Styles */
+    modalTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginTop: 4,
+    },
+    modalBadge: {
+      width: 40,
+      height: 40,
+      borderRadius: Radii.sm,
+      backgroundColor: theme.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalTitleCopy: {
+      flex: 1,
+      gap: 2,
+    },
     modalTitle: {
-      fontSize: 20,
+      color: theme.textPrimary,
+      fontSize: 19,
       fontWeight: '800',
-      color: theme.ink,
-      letterSpacing: -0.4,
+      letterSpacing: -0.3,
     },
     modalSubtitle: {
-      fontSize: 13,
-      color: theme.muted,
-      marginTop: 4,
-      marginBottom: 14,
+      color: theme.textSecondary,
+      fontSize: 12.5,
+      lineHeight: 17,
     },
     modalFieldGroup: {
       gap: 6,
-      marginBottom: 12,
     },
     modalFieldLabel: {
-      color: theme.muted,
-      fontSize: 10,
-      fontWeight: '700',
-      letterSpacing: 0.8,
+      color: theme.textSecondary,
+      fontSize: 10.5,
+      fontWeight: '800',
+      letterSpacing: 0.7,
       marginLeft: 2,
     },
     modalInput: {
+      backgroundColor: theme.inputBg,
+      borderRadius: Radii.md,
       borderWidth: 1,
-      borderColor: theme.line,
-      backgroundColor: theme.canvas,
-      borderRadius: 13,
+      borderColor: theme.inputBorder,
       paddingHorizontal: 14,
-      paddingVertical: 13,
+      paddingVertical: 12,
+      color: theme.textPrimary,
       fontSize: 15,
-      color: theme.ink,
+      fontWeight: '600',
     },
     modalBudgetRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      gap: 10,
+      backgroundColor: theme.inputBg,
+      borderRadius: Radii.md,
       borderWidth: 1,
-      borderColor: theme.line,
-      backgroundColor: theme.canvas,
-      borderRadius: 13,
-      paddingHorizontal: 14,
+      borderColor: theme.inputBorder,
+      paddingHorizontal: 12,
+    },
+    modalCurrencyBadge: {
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderRadius: 8,
+      backgroundColor: theme.primarySoft,
     },
     modalCurrency: {
-      color: theme.pine,
-      fontSize: 17,
+      color: theme.primaryText,
+      fontSize: 15,
       fontWeight: '800',
-      marginRight: 6,
     },
     modalBudgetInput: {
       flex: 1,
       paddingVertical: 12,
+      color: theme.textPrimary,
       fontSize: 16,
       fontWeight: '700',
-      color: theme.ink,
+      fontVariant: ['tabular-nums'],
     },
     modalClearButton: {
       padding: 6,
     },
     modalActions: {
       flexDirection: 'row',
-      justifyContent: 'flex-end',
       gap: 10,
-      marginTop: 6,
+      marginTop: 4,
     },
     modalSecondary: {
-      borderRadius: 12,
-      paddingHorizontal: 16,
-      minHeight: 42,
-      justifyContent: 'center',
+      flex: 1,
+      minHeight: 46,
+      borderRadius: Radii.md,
       backgroundColor: theme.surfaceSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     modalSecondaryText: {
-      color: theme.ink,
-      fontWeight: '600',
-      fontSize: 13,
+      color: theme.textPrimary,
+      fontSize: 14.5,
+      fontWeight: '700',
     },
     modalPrimary: {
-      borderRadius: 12,
-      paddingHorizontal: 20,
-      minHeight: 42,
-      minWidth: 84,
-      justifyContent: 'center',
+      flex: 1.3,
+      minHeight: 46,
+      borderRadius: Radii.md,
+      backgroundColor: theme.primary,
       alignItems: 'center',
-      backgroundColor: theme.pine,
+      justifyContent: 'center',
     },
     modalPrimaryText: {
-      color: theme.surface,
-      fontWeight: '700',
-      fontSize: 13,
+      color: theme.onPrimary,
+      fontSize: 14.5,
+      fontWeight: '800',
     },
   });

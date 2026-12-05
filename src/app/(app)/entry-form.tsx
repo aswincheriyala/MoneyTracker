@@ -1,7 +1,13 @@
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import {
+  getCardElevation,
+  MoneyThemeColors,
+  Radii,
+  useMoneyTheme,
+} from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { useCurrencyPreference } from '@/lib/currency-preference';
 import { getSavedUpiContacts, toPaise } from '@/lib/finance';
+import { EntryStatus } from '@/types/finance';
 import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,7 +15,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -51,6 +56,9 @@ export default function EntryFormScreen() {
   const [amount, setAmount] = useState(() =>
     sourceEntry ? formatInitialAmount(sourceEntry.amountPaise) : '',
   );
+  const [statusOverride, setStatusOverride] = useState<EntryStatus | null>(null);
+  const status: EntryStatus =
+    statusOverride ?? (formMode === 'edit' && sourceEntry ? sourceEntry.status : 'PENDING');
   const [recipientUpiId, setRecipientUpiId] = useState(() => sourceEntry?.recipientUpiId ?? '');
   const [titleError, setTitleError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
@@ -110,13 +118,10 @@ export default function EntryFormScreen() {
     (!trimmedUpiQuery || isExactUpiMatch) &&
     matchingUpiContacts.length > COLLAPSED_UPI_LIMIT;
 
-  const startEditingUpiLabel = useCallback(
-    (upiId: string, currentLabel?: string) => {
-      setEditingUpiKey(upiId.toLowerCase());
-      setDraftUpiLabel(currentLabel ?? '');
-    },
-    [],
-  );
+  const startEditingUpiLabel = useCallback((upiId: string, currentLabel?: string) => {
+    setEditingUpiKey(upiId.toLowerCase());
+    setDraftUpiLabel(currentLabel ?? '');
+  }, []);
 
   const saveUpiNickname = useCallback(
     async (upiId: string) => {
@@ -173,16 +178,28 @@ export default function EntryFormScreen() {
       recipientUpiId: recipientUpiId.trim() || undefined,
     };
 
+    const resolvedPaidAt =
+      status === 'PAID'
+        ? sourceEntry?.status === 'PAID' && sourceEntry.paidAt
+          ? sourceEntry.paidAt
+          : new Date().toISOString()
+        : undefined;
+
     setSubmitting(true);
     try {
       if (formMode === 'edit' && sourceEntry) {
-        await updateEntry(sourceEntry.id, entryFields);
+        await updateEntry(sourceEntry.id, {
+          ...entryFields,
+          status,
+          paidAt: resolvedPaidAt,
+          paymentReference: status === 'PAID' ? sourceEntry.paymentReference : undefined,
+        });
       } else {
         await createEntry({
           ...entryFields,
-          status: 'PENDING',
+          status,
           paymentReference: undefined,
-          paidAt: undefined,
+          paidAt: resolvedPaidAt,
         });
       }
       router.back();
@@ -191,12 +208,25 @@ export default function EntryFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [currency.symbol, note, isSubmitting, title, amount, recipientUpiId, formMode, sourceEntry, updateEntry, createEntry]);
+  }, [
+    currency.symbol,
+    note,
+    isSubmitting,
+    title,
+    amount,
+    recipientUpiId,
+    status,
+    sourceEntry,
+    formMode,
+    updateEntry,
+    createEntry,
+  ]);
 
   const headerTitle =
     formMode === 'edit' ? 'Edit item' : formMode === 'clone' ? 'Duplicate item' : 'New item';
   const submitLabel =
     formMode === 'edit' ? 'Save changes' : formMode === 'clone' ? 'Create copy' : 'Add item';
+  const isPaidSelected = status === 'PAID';
 
   if (!note || (formMode !== 'create' && !sourceEntry)) {
     return (
@@ -204,7 +234,7 @@ export default function EntryFormScreen() {
         <View style={styles.missingState}>
           <Text style={styles.missingTitle}>Item unavailable</Text>
           <Text style={styles.missingBody}>
-            This note or entry could not be found. It may have been deleted or synced out.
+            This ledger or entry could not be found. It may have been deleted or synced out.
           </Text>
           <Pressable
             style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
@@ -229,14 +259,17 @@ export default function EntryFormScreen() {
           accessibilityRole="button"
           accessibilityLabel="Close"
         >
-          <Feather name="x" size={20} color={theme.ink} />
+          <Feather name="x" size={18} color={theme.textPrimary} />
         </Pressable>
 
         <View style={styles.headerTitleBlock}>
           <Text style={styles.headerTitle}>{headerTitle}</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            in {note.title}
-          </Text>
+          <View style={styles.ledgerTag}>
+            <Feather name="layers" size={11} color={theme.primaryText} />
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              {note.title}
+            </Text>
+          </View>
         </View>
 
         <View style={styles.headerSpacer} />
@@ -249,49 +282,93 @@ export default function EntryFormScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          {/* Status Mode Selector */}
+          <View style={styles.statusSelectorRow} accessibilityRole="radiogroup">
+            <Pressable
+              style={[
+                styles.statusOption,
+                status === 'PENDING' && styles.statusOptionPendingActive,
+              ]}
+              onPress={() => setStatusOverride('PENDING')}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: status === 'PENDING' }}
+            >
+              <View
+                style={[
+                  styles.statusOptionIcon,
+                  {
+                    backgroundColor:
+                      status === 'PENDING' ? theme.warning : theme.surfaceSoft,
+                  },
+                ]}
+              >
+                <Feather
+                  name="clock"
+                  size={14}
+                  color={status === 'PENDING' ? theme.onPrimary : theme.textSecondary}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.statusOptionLabel,
+                  status === 'PENDING' && { color: theme.warning },
+                ]}
+              >
+                Pending
+              </Text>
+            </Pressable>
 
-          {/* Item Name */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.sectionLabel}>ITEM NAME</Text>
-            <View style={[styles.inputBox, titleError && styles.cardError]}>
-              <TextInput
-                ref={titleInputRef}
-                value={title}
-                onChangeText={(text) => {
-                  setTitle(text);
-                  if (titleError) setTitleError(null);
-                }}
-                placeholder="e.g. Electricity Bill, Dinner split…"
-                placeholderTextColor={theme.quiet}
-                style={styles.textInput}
-                returnKeyType="next"
-                onSubmitEditing={() => amountInputRef.current?.focus()}
-                editable={!isSubmitting}
-                accessibilityLabel="Item name"
-              />
-              {title.length > 0 && !isSubmitting && (
-                <Pressable
-                  style={styles.inlineIconButton}
-                  onPress={() => {
-                    setTitle('');
-                    setTitleError(null);
-                  }}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear item name"
-                >
-                  <Feather name="x" size={16} color={theme.muted} />
-                </Pressable>
-              )}
-            </View>
-            {titleError && <Text style={styles.errorText}>{titleError}</Text>}
+            <Pressable
+              style={[
+                styles.statusOption,
+                isPaidSelected && styles.statusOptionPaidActive,
+              ]}
+              onPress={() => setStatusOverride('PAID')}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: isPaidSelected }}
+            >
+              <View
+                style={[
+                  styles.statusOptionIcon,
+                  {
+                    backgroundColor: isPaidSelected ? theme.incomeBright : theme.surfaceSoft,
+                  },
+                ]}
+              >
+                <Feather
+                  name="check"
+                  size={14}
+                  color={isPaidSelected ? theme.onPrimary : theme.textSecondary}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.statusOptionLabel,
+                  isPaidSelected && { color: theme.income },
+                ]}
+              >
+                Already Paid
+              </Text>
+            </Pressable>
           </View>
 
-
-          {/* Hero Amount Card */}
-          <View style={[styles.amountCard, amountError && styles.cardError]}>
+          {/* Expressive Hero Amount Card */}
+          <View
+            style={[
+              styles.amountCard,
+              isPaidSelected ? styles.amountCardPaid : styles.amountCardPending,
+              amountError && styles.cardError,
+            ]}
+          >
             <View style={styles.amountHeaderRow}>
-              <Text style={styles.sectionLabel}>AMOUNT</Text>
+              <Text
+                style={[
+                  styles.sectionLabel,
+                  { color: isPaidSelected ? theme.income : theme.warning },
+                ]}
+              >
+                AMOUNT ({currency.code})
+              </Text>
               {amount.length > 0 && !isSubmitting && (
                 <Pressable
                   onPress={() => {
@@ -308,7 +385,23 @@ export default function EntryFormScreen() {
             </View>
 
             <View style={styles.amountInputRow}>
-              <Text style={styles.currencyPrefix}>{currency.symbol}</Text>
+              <View
+                style={[
+                  styles.currencyBadge,
+                  {
+                    backgroundColor: isPaidSelected ? theme.incomeSoft : theme.primarySoft,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.currencyPrefix,
+                    { color: isPaidSelected ? theme.income : theme.primaryText },
+                  ]}
+                >
+                  {currency.symbol}
+                </Text>
+              </View>
               <TextInput
                 ref={amountInputRef}
                 value={amount}
@@ -318,7 +411,7 @@ export default function EntryFormScreen() {
                 }}
                 placeholder="0"
                 keyboardType="decimal-pad"
-                placeholderTextColor={theme.quiet}
+                placeholderTextColor={theme.textTertiary}
                 style={styles.heroAmountInput}
                 returnKeyType="next"
                 onSubmitEditing={() => {
@@ -354,183 +447,236 @@ export default function EntryFormScreen() {
             </View>
           </View>
 
-          {/* Recipient UPI ID + Saved Suggestions (for INR or existing UPI handles) */}
-          {(currency.code === 'INR' || Boolean(recipientUpiId.trim())) && (
-            <View style={styles.fieldGroup}>
-            <Text style={styles.sectionLabel}>RECIPIENT UPI ID (OPTIONAL)</Text>
-            <View style={styles.inputBox}>
-              <Feather name="at-sign" size={16} color={theme.muted} style={styles.leadingIcon} />
+          {/* Item Name */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.sectionLabel}>DESCRIPTION / ITEM</Text>
+            <View style={[styles.inputBox, titleError && styles.cardError]}>
+              <View style={[styles.leadingBadge, { backgroundColor: theme.primarySoft }]}>
+                <Feather name="tag" size={14} color={theme.primaryText} />
+              </View>
               <TextInput
-                ref={upiInputRef}
-                value={recipientUpiId}
-                onChangeText={setRecipientUpiId}
-                placeholder="name@upi"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                placeholderTextColor={theme.quiet}
+                ref={titleInputRef}
+                value={title}
+                onChangeText={(text) => {
+                  setTitle(text);
+                  if (titleError) setTitleError(null);
+                }}
+                placeholder="e.g. Electricity Bill, Dinner split…"
+                placeholderTextColor={theme.textTertiary}
                 style={styles.textInput}
-                returnKeyType="done"
-                onSubmitEditing={() => void handleSubmit()}
+                returnKeyType="next"
+                onSubmitEditing={() => amountInputRef.current?.focus()}
                 editable={!isSubmitting}
-                accessibilityLabel="Recipient UPI ID"
+                accessibilityLabel="Item name"
               />
-              {recipientUpiId.length > 0 && !isSubmitting && (
+              {title.length > 0 && !isSubmitting && (
                 <Pressable
                   style={styles.inlineIconButton}
-                  onPress={() => setRecipientUpiId('')}
+                  onPress={() => {
+                    setTitle('');
+                    setTitleError(null);
+                  }}
                   hitSlop={6}
                   accessibilityRole="button"
-                  accessibilityLabel="Clear UPI ID"
+                  accessibilityLabel="Clear item name"
                 >
-                  <Feather name="x" size={16} color={theme.muted} />
+                  <Feather name="x" size={15} color={theme.textSecondary} />
                 </Pressable>
               )}
             </View>
+            {titleError && <Text style={styles.errorText}>{titleError}</Text>}
+          </View>
 
-            {savedUpiContacts.length > 0 ? (
-              <View style={styles.savedUpiSection}>
-                <View style={styles.savedUpiHeader}>
-                  <Text style={styles.savedUpiHeading}>
-                    {trimmedUpiQuery && !isExactUpiMatch ? 'MATCHING SAVED UPI IDS' : 'SAVED UPI IDS'}
-                  </Text>
-                  {hasHiddenUpis && (
-                    <Pressable onPress={() => setShowAllUpis(true)} hitSlop={6}>
-                      <Text style={styles.showAllLink}>Show all ({matchingUpiContacts.length})</Text>
-                    </Pressable>
-                  )}
+          {/* Recipient UPI ID + Saved Contacts */}
+          {(currency.code === 'INR' || Boolean(recipientUpiId.trim())) && (
+            <View style={styles.fieldGroup}>
+              <Text style={styles.sectionLabel}>UPI PAYMENT HANDLE (OPTIONAL)</Text>
+              <View style={styles.inputBox}>
+                <View style={[styles.leadingBadge, { backgroundColor: theme.infoSoft }]}>
+                  <Feather name="at-sign" size={14} color={theme.info} />
                 </View>
+                <TextInput
+                  ref={upiInputRef}
+                  value={recipientUpiId}
+                  onChangeText={setRecipientUpiId}
+                  placeholder="name@upi"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                  placeholderTextColor={theme.textTertiary}
+                  style={styles.textInput}
+                  returnKeyType="done"
+                  onSubmitEditing={() => void handleSubmit()}
+                  editable={!isSubmitting}
+                  accessibilityLabel="Recipient UPI ID"
+                />
+                {recipientUpiId.length > 0 && !isSubmitting && (
+                  <Pressable
+                    style={styles.inlineIconButton}
+                    onPress={() => setRecipientUpiId('')}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear UPI ID"
+                  >
+                    <Feather name="x" size={15} color={theme.textSecondary} />
+                  </Pressable>
+                )}
+              </View>
 
-                {visibleUpiContacts.length > 0 ? (
-                  <View style={styles.savedUpiCard}>
-                    {visibleUpiContacts.map((contact, index) => {
-                      const upiKey = contact.upiId.toLowerCase();
-                      const isSelected = upiKey === trimmedUpiQuery;
-                      const isEditingThis = editingUpiKey === upiKey;
+              {savedUpiContacts.length > 0 ? (
+                <View style={styles.savedUpiSection}>
+                  <View style={styles.savedUpiHeader}>
+                    <Text style={styles.savedUpiHeading}>
+                      {trimmedUpiQuery && !isExactUpiMatch ? 'MATCHING SAVED UPI IDS' : 'SAVED UPI CONTACTS'}
+                    </Text>
+                    {hasHiddenUpis && (
+                      <Pressable onPress={() => setShowAllUpis(true)} hitSlop={6}>
+                        <Text style={styles.showAllLink}>Show all ({matchingUpiContacts.length})</Text>
+                      </Pressable>
+                    )}
+                  </View>
 
-                      if (isEditingThis) {
-                        return (
-                          <View
-                            key={contact.upiId}
-                            style={[styles.upiEditRow, index > 0 && styles.upiRowBorder]}
-                          >
-                            <View style={styles.upiEditCopy}>
-                              <Text style={styles.upiEditHandle} numberOfLines={1}>
-                                {contact.upiId}
-                              </Text>
-                              <TextInput
-                                value={draftUpiLabel}
-                                onChangeText={setDraftUpiLabel}
-                                placeholder="Nickname (e.g. Ravi · Landlord)"
-                                placeholderTextColor={theme.quiet}
-                                style={styles.upiEditInput}
-                                autoFocus
-                                returnKeyType="done"
-                                onSubmitEditing={() => void saveUpiNickname(contact.upiId)}
-                              />
+                  {visibleUpiContacts.length > 0 ? (
+                    <View style={styles.savedUpiCard}>
+                      {visibleUpiContacts.map((contact, index) => {
+                        const upiKey = contact.upiId.toLowerCase();
+                        const isSelected = upiKey === trimmedUpiQuery;
+                        const isEditingThis = editingUpiKey === upiKey;
+                        const initials = (contact.label || contact.upiId).slice(0, 1).toUpperCase();
+                        const avatarColor = theme.chartPalette[index % theme.chartPalette.length];
+
+                        if (isEditingThis) {
+                          return (
+                            <View
+                              key={contact.upiId}
+                              style={[styles.upiEditRow, index > 0 && styles.upiRowBorder]}
+                            >
+                              <View style={styles.upiEditCopy}>
+                                <Text style={styles.upiEditHandle} numberOfLines={1}>
+                                  {contact.upiId}
+                                </Text>
+                                <TextInput
+                                  value={draftUpiLabel}
+                                  onChangeText={setDraftUpiLabel}
+                                  placeholder="Nickname (e.g. Ravi · Landlord)"
+                                  placeholderTextColor={theme.textTertiary}
+                                  style={styles.upiEditInput}
+                                  autoFocus
+                                  returnKeyType="done"
+                                  onSubmitEditing={() => void saveUpiNickname(contact.upiId)}
+                                />
+                              </View>
+                              <Pressable
+                                style={styles.upiActionIcon}
+                                onPress={() => {
+                                  setEditingUpiKey(null);
+                                  setDraftUpiLabel('');
+                                }}
+                                hitSlop={6}
+                                accessibilityRole="button"
+                                accessibilityLabel="Cancel nickname edit"
+                              >
+                                <Feather name="x" size={15} color={theme.textSecondary} />
+                              </Pressable>
+                              <Pressable
+                                style={styles.upiSaveIcon}
+                                onPress={() => void saveUpiNickname(contact.upiId)}
+                                hitSlop={6}
+                                accessibilityRole="button"
+                                accessibilityLabel="Save nickname"
+                              >
+                                <Feather name="check" size={15} color={theme.onPrimary} />
+                              </Pressable>
                             </View>
-                            <Pressable
-                              style={styles.upiActionIcon}
-                              onPress={() => {
-                                setEditingUpiKey(null);
-                                setDraftUpiLabel('');
-                              }}
-                              hitSlop={6}
-                              accessibilityRole="button"
-                              accessibilityLabel="Cancel nickname edit"
-                            >
-                              <Feather name="x" size={15} color={theme.muted} />
-                            </Pressable>
-                            <Pressable
-                              style={styles.upiSaveIcon}
-                              onPress={() => void saveUpiNickname(contact.upiId)}
-                              hitSlop={6}
-                              accessibilityRole="button"
-                              accessibilityLabel="Save nickname"
-                            >
-                              <Feather name="check" size={15} color={theme.surface} />
-                            </Pressable>
-                          </View>
-                        );
-                      }
+                          );
+                        }
 
-                      return (
-                        <Pressable
-                          key={contact.upiId}
-                          style={({ pressed }) => [
-                            styles.upiRow,
-                            index > 0 && styles.upiRowBorder,
-                            isSelected && styles.upiRowSelected,
-                            pressed && styles.pressed,
-                          ]}
-                          onPress={() => {
-                            setRecipientUpiId(contact.upiId);
-                            upiInputRef.current?.blur();
-                          }}
-                          disabled={isSubmitting}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: isSelected }}
-                        >
-                          <View style={[styles.upiBadgeIcon, isSelected && styles.upiBadgeIconSelected]}>
-                            <Feather
-                              name={isSelected ? 'check' : 'arrow-up-right'}
-                              size={14}
-                              color={isSelected ? theme.surface : theme.pine}
-                            />
-                          </View>
-                          <View style={styles.upiRowCopy}>
-                            {contact.label ? (
-                              <>
+                        return (
+                          <Pressable
+                            key={contact.upiId}
+                            style={({ pressed }) => [
+                              styles.upiRow,
+                              index > 0 && styles.upiRowBorder,
+                              isSelected && styles.upiRowSelected,
+                              pressed && styles.pressed,
+                            ]}
+                            onPress={() => {
+                              setRecipientUpiId(contact.upiId);
+                              upiInputRef.current?.blur();
+                            }}
+                            disabled={isSubmitting}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: isSelected }}
+                          >
+                            <View
+                              style={[
+                                styles.upiBadgeIcon,
+                                { backgroundColor: isSelected ? theme.primary : avatarColor },
+                              ]}
+                            >
+                              {isSelected ? (
+                                <Feather name="check" size={13} color={theme.onPrimary} />
+                              ) : (
+                                <Text style={styles.upiInitialText}>{initials}</Text>
+                              )}
+                            </View>
+                            <View style={styles.upiRowCopy}>
+                              {contact.label ? (
+                                <>
+                                  <Text
+                                    style={[styles.upiRowText, isSelected && styles.upiRowTextSelected]}
+                                    numberOfLines={1}
+                                  >
+                                    {contact.label}
+                                  </Text>
+                                  <Text style={styles.upiRowHandle} numberOfLines={1}>
+                                    {contact.upiId}
+                                  </Text>
+                                </>
+                              ) : (
                                 <Text
                                   style={[styles.upiRowText, isSelected && styles.upiRowTextSelected]}
                                   numberOfLines={1}
                                 >
-                                  {contact.label}
-                                </Text>
-                                <Text style={styles.upiRowHandle} numberOfLines={1}>
                                   {contact.upiId}
                                 </Text>
-                              </>
-                            ) : (
-                              <Text
-                                style={[styles.upiRowText, isSelected && styles.upiRowTextSelected]}
-                                numberOfLines={1}
-                              >
-                                {contact.upiId}
-                              </Text>
+                              )}
+                            </View>
+                            <Pressable
+                              style={styles.upiActionIcon}
+                              onPress={(event) => {
+                                event.stopPropagation();
+                                startEditingUpiLabel(
+                                  contact.upiId,
+                                  contact.hasCustomLabel ? contact.label : undefined,
+                                );
+                              }}
+                              hitSlop={6}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Edit nickname for ${contact.upiId}`}
+                            >
+                              <Feather name="edit-2" size={13} color={theme.textSecondary} />
+                            </Pressable>
+                            {!isSelected && (
+                              <View style={styles.usePill}>
+                                <Text style={styles.useLabel}>Use</Text>
+                              </View>
                             )}
-                          </View>
-                          <Pressable
-                            style={styles.upiActionIcon}
-                            onPress={(event) => {
-                              event.stopPropagation();
-                              startEditingUpiLabel(
-                                contact.upiId,
-                                contact.hasCustomLabel ? contact.label : undefined,
-                              );
-                            }}
-                            hitSlop={6}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Edit nickname for ${contact.upiId}`}
-                          >
-                            <Feather name="edit-2" size={13} color={theme.muted} />
                           </Pressable>
-                          {!isSelected && <Text style={styles.useLabel}>Use</Text>}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                ) : (
-                  <Text style={styles.helperText}>
-                    New UPI ID — it will be saved automatically for future items.
-                  </Text>
-                )}
-              </View>
-            ) : (
-              <Text style={styles.helperText}>
-                Any UPI ID you save will appear here for one-tap reuse in future notes.
-              </Text>
-            )}
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <Text style={styles.helperText}>
+                      New UPI ID — it will be saved automatically for future items.
+                    </Text>
+                  )}
+                </View>
+              ) : (
+                <Text style={styles.helperText}>
+                  Saved UPI handles appear here for quick one-tap reuse.
+                </Text>
+              )}
             </View>
           )}
         </ScrollView>
@@ -540,6 +686,7 @@ export default function EntryFormScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.primaryButton,
+              isPaidSelected && styles.primaryButtonPaid,
               isSubmitting && styles.buttonDisabled,
               pressed && !isSubmitting && styles.pressed,
             ]}
@@ -548,7 +695,7 @@ export default function EntryFormScreen() {
             accessibilityRole="button"
           >
             {isSubmitting ? (
-              <ActivityIndicator size="small" color={theme.surface} />
+              <ActivityIndicator size="small" color={theme.onPrimary} />
             ) : (
               <Text style={styles.primaryText}>{submitLabel}</Text>
             )}
@@ -563,7 +710,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: theme.canvas,
+      backgroundColor: theme.background,
     },
     flex: {
       flex: 1,
@@ -573,223 +720,275 @@ const makeStyles = (theme: MoneyThemeColors) =>
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 16,
+      justifyContent: 'space-between',
+      paddingHorizontal: 18,
       paddingVertical: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: theme.line,
-      backgroundColor: theme.canvas,
-      gap: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.divider,
     },
     closeButton: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
+      width: 36,
+      height: 36,
+      borderRadius: 12,
       backgroundColor: theme.surface,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
       alignItems: 'center',
       justifyContent: 'center',
     },
     headerTitleBlock: {
       flex: 1,
       alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 10,
     },
     headerTitle: {
-      color: theme.ink,
       fontSize: 17,
       fontWeight: '800',
-      letterSpacing: -0.3,
+      color: theme.textPrimary,
+      letterSpacing: -0.2,
+    },
+    ledgerTag: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: theme.primarySoft,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: Radii.pill,
+      maxWidth: 200,
     },
     headerSubtitle: {
-      color: theme.muted,
-      fontSize: 12,
-      fontWeight: '600',
-      marginTop: 1,
+      fontSize: 11,
+      color: theme.primaryText,
+      fontWeight: '700',
     },
     headerSpacer: {
-      width: 38,
+      width: 36,
     },
 
-    /* Scroll Body */
     scrollContent: {
-      paddingHorizontal: 18,
-      paddingTop: 18,
-      paddingBottom: 24,
-      gap: 18,
+      padding: 18,
+      gap: 16,
+      paddingBottom: 28,
     },
-    sectionLabel: {
-      color: theme.muted,
-      fontSize: 11,
+
+    /* Status Selector */
+    statusSelectorRow: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    statusOption: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 9,
+      backgroundColor: theme.surface,
+      borderRadius: Radii.lg,
+      borderWidth: 1,
+      borderColor: theme.divider,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+    },
+    statusOptionPendingActive: {
+      backgroundColor: theme.warningSoft,
+      borderColor: theme.warning,
+    },
+    statusOptionPaidActive: {
+      backgroundColor: theme.incomeSoft,
+      borderColor: theme.incomeBright,
+    },
+    statusOptionIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    statusOptionLabel: {
+      color: theme.textSecondary,
+      fontSize: 13.5,
       fontWeight: '700',
-      letterSpacing: 0.8,
-      marginLeft: 2,
     },
 
     /* Hero Amount Card */
     amountCard: {
       backgroundColor: theme.surface,
-      borderRadius: 20,
-      borderWidth: 1,
-      borderColor: theme.line,
+      borderRadius: Radii.hero,
+      borderWidth: 1.5,
       padding: 18,
       gap: 12,
-      ...Platform.select({
-        ios: {
-          shadowColor: theme.ink,
-          shadowOpacity: 0.05,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 3 },
-        },
-        android: {
-          elevation: 2,
-        },
-      }),
+      ...getCardElevation(theme, 'card'),
+    },
+    amountCardPending: {
+      borderColor: theme.primarySoft,
+    },
+    amountCardPaid: {
+      borderColor: theme.incomeSoft,
+    },
+    cardError: {
+      borderColor: theme.error,
     },
     amountHeaderRow: {
       flexDirection: 'row',
-      alignItems: 'center',
       justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    sectionLabel: {
+      color: theme.textSecondary,
+      fontSize: 10.5,
+      fontWeight: '800',
+      letterSpacing: 0.85,
+      marginLeft: 2,
     },
     clearLink: {
-      color: theme.pine,
-      fontSize: 12,
+      color: theme.primaryText,
+      fontSize: 12.5,
       fontWeight: '700',
     },
     amountInputRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: 10,
+    },
+    currencyBadge: {
+      minWidth: 44,
+      height: 44,
+      paddingHorizontal: 10,
+      borderRadius: Radii.md,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     currencyPrefix: {
-      fontSize: 32,
+      fontSize: 22,
       fontWeight: '800',
-      color: theme.pine,
     },
     heroAmountInput: {
       flex: 1,
-      fontSize: 36,
+      fontSize: 34,
       fontWeight: '800',
-      color: theme.ink,
+      color: theme.textPrimary,
+      fontVariant: ['tabular-nums'],
       letterSpacing: -0.8,
       paddingVertical: 4,
     },
     presetRow: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: 8,
-      marginTop: 2,
+      paddingTop: 4,
     },
     presetChip: {
-      flex: 1,
-      minHeight: 36,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 10,
-      backgroundColor: theme.surfaceSoft,
-      borderWidth: 1,
-      borderColor: theme.line,
+      backgroundColor: theme.primarySoft,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
     },
     presetChipText: {
-      color: theme.ink,
-      fontSize: 12,
-      fontWeight: '700',
+      color: theme.primaryText,
+      fontSize: 12.5,
+      fontWeight: '800',
+      fontVariant: ['tabular-nums'],
     },
 
-    /* Inputs */
+    /* Input Boxes */
     fieldGroup: {
-      gap: 8,
+      gap: 7,
     },
     inputBox: {
       flexDirection: 'row',
       alignItems: 'center',
+      gap: 10,
       backgroundColor: theme.surface,
-      borderRadius: 14,
+      borderRadius: Radii.lg,
       borderWidth: 1,
-      borderColor: theme.line,
-      paddingHorizontal: 14,
-      minHeight: 50,
+      borderColor: theme.divider,
+      paddingHorizontal: 12,
+      minHeight: 52,
     },
-    leadingIcon: {
-      marginRight: 8,
+    leadingBadge: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     textInput: {
       flex: 1,
+      color: theme.textPrimary,
       fontSize: 15,
-      color: theme.ink,
+      fontWeight: '600',
       paddingVertical: 12,
     },
     inlineIconButton: {
       padding: 6,
-      marginLeft: 4,
-    },
-    cardError: {
-      borderColor: theme.danger,
     },
     errorText: {
-      color: theme.danger,
+      color: theme.error,
       fontSize: 12,
       fontWeight: '600',
       marginLeft: 2,
     },
     helperText: {
-      color: theme.muted,
+      color: theme.textTertiary,
       fontSize: 12,
-      lineHeight: 17,
       marginLeft: 2,
+      lineHeight: 17,
     },
 
-    /* Saved UPI Suggestions */
+    /* Saved UPI Contacts */
     savedUpiSection: {
       gap: 8,
       marginTop: 4,
     },
     savedUpiHeader: {
       flexDirection: 'row',
-      alignItems: 'center',
       justifyContent: 'space-between',
+      alignItems: 'center',
     },
     savedUpiHeading: {
-      color: theme.muted,
-      fontSize: 10,
-      fontWeight: '700',
+      color: theme.textSecondary,
+      fontSize: 10.5,
+      fontWeight: '800',
       letterSpacing: 0.7,
-      marginLeft: 2,
     },
     showAllLink: {
-      color: theme.pine,
+      color: theme.primaryText,
       fontSize: 12,
       fontWeight: '700',
     },
     savedUpiCard: {
       backgroundColor: theme.surface,
-      borderRadius: 14,
+      borderRadius: Radii.lg,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
       overflow: 'hidden',
     },
     upiRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 12,
       gap: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
     },
     upiRowBorder: {
-      borderTopWidth: 1,
-      borderTopColor: theme.line,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.divider,
     },
     upiRowSelected: {
-      backgroundColor: theme.surfaceSoft,
+      backgroundColor: theme.primarySoft,
     },
     upiBadgeIcon: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      backgroundColor: theme.surfaceSoft,
+      width: 30,
+      height: 30,
+      borderRadius: 10,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    upiBadgeIconSelected: {
-      backgroundColor: theme.pine,
+    upiInitialText: {
+      color: theme.onPrimary,
+      fontSize: 13,
+      fontWeight: '800',
     },
     upiRowCopy: {
       flex: 1,
@@ -797,32 +996,36 @@ const makeStyles = (theme: MoneyThemeColors) =>
       gap: 1,
     },
     upiRowText: {
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 14,
       fontWeight: '700',
     },
     upiRowTextSelected: {
-      color: theme.pine,
+      color: theme.primaryText,
     },
     upiRowHandle: {
-      color: theme.muted,
+      color: theme.textSecondary,
       fontSize: 12,
-      fontWeight: '500',
     },
     upiActionIcon: {
-      width: 28,
-      height: 28,
-      borderRadius: 9,
-      backgroundColor: theme.surfaceSoft,
-      alignItems: 'center',
-      justifyContent: 'center',
+      padding: 6,
+    },
+    usePill: {
+      backgroundColor: theme.infoSoft,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    useLabel: {
+      color: theme.info,
+      fontSize: 11.5,
+      fontWeight: '800',
     },
     upiEditRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 10,
       gap: 8,
+      padding: 12,
       backgroundColor: theme.surfaceSoft,
     },
     upiEditCopy: {
@@ -830,82 +1033,76 @@ const makeStyles = (theme: MoneyThemeColors) =>
       gap: 4,
     },
     upiEditHandle: {
-      color: theme.muted,
-      fontSize: 11,
+      color: theme.textSecondary,
+      fontSize: 11.5,
       fontWeight: '600',
     },
     upiEditInput: {
       backgroundColor: theme.surface,
-      borderRadius: 10,
+      borderRadius: Radii.sm,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
       paddingHorizontal: 10,
-      paddingVertical: 7,
-      fontSize: 13,
-      color: theme.ink,
+      paddingVertical: 8,
+      color: theme.textPrimary,
+      fontSize: 13.5,
     },
     upiSaveIcon: {
-      width: 28,
-      height: 28,
-      borderRadius: 9,
-      backgroundColor: theme.pine,
+      width: 30,
+      height: 30,
+      borderRadius: 10,
+      backgroundColor: theme.primary,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    useLabel: {
-      color: theme.pine,
-      fontSize: 12,
-      fontWeight: '700',
-    },
 
-    /* Pinned Footer */
-    footer: {
-      paddingHorizontal: 18,
-      paddingTop: 12,
-      paddingBottom: 14,
-      borderTopWidth: 1,
-      borderTopColor: theme.line,
-      backgroundColor: theme.canvas,
-    },
-    primaryButton: {
-      backgroundColor: theme.pine,
-      minHeight: 52,
-      borderRadius: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 20,
-    },
-    primaryText: {
-      color: theme.surface,
-      fontSize: 15,
-      fontWeight: '700',
-    },
-    pressed: {
-      opacity: 0.85,
-      transform: [{ scale: 0.99 }],
-    },
-    buttonDisabled: {
-      opacity: 0.55,
-    },
-
-    /* Missing State */
+    /* Missing / Footer */
     missingState: {
       flex: 1,
-      padding: 24,
       justifyContent: 'center',
       alignItems: 'center',
+      padding: 24,
       gap: 12,
     },
     missingTitle: {
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 20,
       fontWeight: '800',
     },
     missingBody: {
-      color: theme.muted,
+      color: theme.textSecondary,
       fontSize: 14,
       textAlign: 'center',
       lineHeight: 20,
-      marginBottom: 8,
+      maxWidth: 280,
+    },
+    footer: {
+      paddingHorizontal: 18,
+      paddingVertical: 12,
+      backgroundColor: theme.background,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.divider,
+    },
+    primaryButton: {
+      minHeight: 52,
+      backgroundColor: theme.primary,
+      borderRadius: Radii.lg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      ...getCardElevation(theme, 'card'),
+    },
+    primaryButtonPaid: {
+      backgroundColor: theme.incomeBright,
+    },
+    primaryText: {
+      color: theme.onPrimary,
+      fontSize: 15.5,
+      fontWeight: '800',
+    },
+    pressed: {
+      opacity: 0.86,
+    },
+    buttonDisabled: {
+      opacity: 0.6,
     },
   });

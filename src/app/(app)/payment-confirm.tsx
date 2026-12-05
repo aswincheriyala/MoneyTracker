@@ -1,4 +1,9 @@
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import {
+  getCardElevation,
+  MoneyThemeColors,
+  Radii,
+  useMoneyTheme,
+} from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency } from '@/lib/finance';
@@ -55,8 +60,8 @@ export default function PaymentConfirmScreen() {
       <SafeAreaView style={styles.screen} edges={['bottom']}>
         <View style={styles.missingWrap}>
           <View style={styles.card}>
-            <View style={styles.iconCircle}>
-              <Feather name="help-circle" size={24} color={theme.pine} />
+            <View style={[styles.iconCircle, { backgroundColor: theme.primarySoft }]}>
+              <Feather name="help-circle" size={26} color={theme.primaryText} />
             </View>
             <Text style={styles.title}>Entry not found</Text>
             <Text style={styles.subtitle}>
@@ -83,8 +88,10 @@ export default function PaymentConfirmScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.card}>
-            <View style={styles.iconCircle}>
-              <Feather name="check-circle" size={24} color={theme.pine} />
+            <View style={styles.cardTopAccent} />
+
+            <View style={[styles.iconCircle, { backgroundColor: theme.incomeSoft }]}>
+              <Feather name="check-circle" size={28} color={theme.income} />
             </View>
 
             <View style={styles.headerBlock}>
@@ -95,7 +102,7 @@ export default function PaymentConfirmScreen() {
               </Text>
               {entry.recipientUpiId ? (
                 <View style={styles.upiPill}>
-                  <Feather name="at-sign" size={12} color={theme.muted} />
+                  <Feather name="at-sign" size={12} color={theme.info} />
                   <Text style={styles.upiText} numberOfLines={1}>
                     {entry.recipientUpiId}
                   </Text>
@@ -106,11 +113,12 @@ export default function PaymentConfirmScreen() {
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>UTR / REFERENCE (OPTIONAL)</Text>
               <View style={styles.inputRow}>
+                <Feather name="hash" size={15} color={theme.textTertiary} />
                 <TextInput
                   value={reference}
                   onChangeText={setReference}
                   placeholder="Enter transaction ID"
-                  placeholderTextColor={theme.quiet}
+                  placeholderTextColor={theme.textTertiary}
                   style={styles.input}
                   autoCapitalize="characters"
                   autoCorrect={false}
@@ -125,7 +133,7 @@ export default function PaymentConfirmScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Clear reference"
                   >
-                    <Feather name="x" size={15} color={theme.muted} />
+                    <Feather name="x" size={15} color={theme.textSecondary} />
                   </Pressable>
                 )}
               </View>
@@ -134,7 +142,7 @@ export default function PaymentConfirmScreen() {
             <View style={styles.buttonGroup}>
               <Pressable
                 style={({ pressed }) => [
-                  styles.primaryButton,
+                  styles.paidButton,
                   isSubmitting && styles.buttonDisabled,
                   pressed && !isSubmitting && styles.pressed,
                 ]}
@@ -143,9 +151,12 @@ export default function PaymentConfirmScreen() {
                 accessibilityRole="button"
               >
                 {submittingChoice === 'paid' ? (
-                  <ActivityIndicator size="small" color={theme.surface} />
+                  <ActivityIndicator size="small" color={theme.onPrimary} />
                 ) : (
-                  <Text style={styles.primaryText}>Yes, mark as paid</Text>
+                  <>
+                    <Feather name="check" size={16} color={theme.onPrimary} />
+                    <Text style={styles.primaryText}>Yes, mark as paid</Text>
+                  </>
                 )}
               </Pressable>
 
@@ -160,7 +171,7 @@ export default function PaymentConfirmScreen() {
                 accessibilityRole="button"
               >
                 {submittingChoice === 'pending' ? (
-                  <ActivityIndicator size="small" color={theme.ink} />
+                  <ActivityIndicator size="small" color={theme.textPrimary} />
                 ) : (
                   <Text style={styles.secondaryText}>No, keep pending</Text>
                 )}
@@ -177,7 +188,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: theme.canvas,
+      backgroundColor: theme.background,
     },
     flex: {
       flex: 1,
@@ -194,94 +205,106 @@ const makeStyles = (theme: MoneyThemeColors) =>
     },
     card: {
       backgroundColor: theme.surface,
-      borderRadius: 22,
+      borderRadius: Radii.hero,
       borderWidth: 1,
-      borderColor: theme.line,
-      padding: 22,
+      borderColor: theme.divider,
+      padding: 24,
       gap: 20,
       width: '100%',
       maxWidth: 460,
       alignSelf: 'center',
+      overflow: 'hidden',
+      ...getCardElevation(theme, 'hero'),
+    },
+    cardTopAccent: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 4,
+      backgroundColor: theme.incomeBright,
     },
     iconCircle: {
-      width: 50,
-      height: 50,
-      borderRadius: 16,
-      backgroundColor: theme.surfaceSoft,
+      width: 58,
+      height: 58,
+      borderRadius: 20,
       alignItems: 'center',
       justifyContent: 'center',
       alignSelf: 'center',
+      marginTop: 4,
     },
     headerBlock: {
       alignItems: 'center',
       gap: 6,
     },
     title: {
-      fontSize: 20,
+      fontSize: 21,
       fontWeight: '800',
-      color: theme.ink,
+      color: theme.textPrimary,
       textAlign: 'center',
       letterSpacing: -0.3,
     },
     subtitle: {
-      color: theme.muted,
-      fontSize: 13,
+      color: theme.textSecondary,
+      fontSize: 13.5,
       textAlign: 'center',
-      lineHeight: 19,
+      lineHeight: 20,
     },
     amount: {
-      fontSize: 34,
+      fontSize: 36,
       fontWeight: '800',
-      color: theme.pine,
+      color: theme.primaryText,
       fontVariant: ['tabular-nums'],
-      letterSpacing: -0.8,
+      letterSpacing: -0.9,
       marginTop: 4,
     },
     itemTitle: {
-      color: theme.ink,
-      fontSize: 15,
+      color: theme.textPrimary,
+      fontSize: 16,
       fontWeight: '700',
       textAlign: 'center',
     },
     upiPill: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      backgroundColor: theme.surfaceSoft,
-      borderRadius: 20,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
+      gap: 5,
+      backgroundColor: theme.infoSoft,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 11,
+      paddingVertical: 5,
       marginTop: 2,
     },
     upiText: {
-      color: theme.muted,
-      fontSize: 12,
-      fontWeight: '600',
+      color: theme.info,
+      fontSize: 12.5,
+      fontWeight: '700',
     },
     fieldGroup: {
-      gap: 6,
+      gap: 7,
     },
     fieldLabel: {
-      color: theme.muted,
-      fontSize: 10,
-      fontWeight: '700',
+      color: theme.textSecondary,
+      fontSize: 10.5,
+      fontWeight: '800',
       letterSpacing: 0.8,
       marginLeft: 2,
     },
     inputRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: theme.canvas,
-      borderRadius: 14,
+      gap: 8,
+      backgroundColor: theme.inputBg,
+      borderRadius: Radii.md,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.inputBorder,
       paddingHorizontal: 14,
     },
     input: {
       flex: 1,
       paddingVertical: 12,
       fontSize: 15,
-      color: theme.ink,
+      fontWeight: '600',
+      color: theme.textPrimary,
     },
     clearButton: {
       padding: 6,
@@ -290,38 +313,45 @@ const makeStyles = (theme: MoneyThemeColors) =>
       gap: 10,
     },
     primaryButton: {
-      minHeight: 50,
-      backgroundColor: theme.pine,
+      minHeight: 52,
+      backgroundColor: theme.primary,
       paddingHorizontal: 18,
-      borderRadius: 14,
+      borderRadius: Radii.lg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    paidButton: {
+      flexDirection: 'row',
+      gap: 8,
+      minHeight: 52,
+      backgroundColor: theme.incomeBright,
+      paddingHorizontal: 18,
+      borderRadius: Radii.lg,
       alignItems: 'center',
       justifyContent: 'center',
     },
     primaryText: {
-      color: theme.surface,
-      fontWeight: '700',
+      color: theme.onPrimary,
       fontSize: 15,
+      fontWeight: '800',
     },
     secondaryButton: {
       minHeight: 48,
       backgroundColor: theme.surfaceSoft,
       paddingHorizontal: 18,
-      borderRadius: 14,
+      borderRadius: Radii.lg,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: theme.line,
     },
     secondaryText: {
-      color: theme.ink,
+      color: theme.textPrimary,
+      fontSize: 14.5,
       fontWeight: '700',
-      fontSize: 14,
     },
     pressed: {
-      opacity: 0.84,
-      transform: [{ scale: 0.99 }],
+      opacity: 0.86,
     },
     buttonDisabled: {
-      opacity: 0.55,
+      opacity: 0.6,
     },
   });

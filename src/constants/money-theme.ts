@@ -76,6 +76,17 @@ export type MoneyThemeColors = {
   icon: string;
   overlay: string;
 
+  // Semantic Borders & On-Gradient Surface Tokens
+  incomeBorder: string;
+  warningBorder: string;
+  errorBorder: string;
+  onHero: string;
+  onHeroMuted: string;
+  heroPositive: string;
+  heroWarning: string;
+  heroInfo: string;
+  heroDangerText: string;
+
   // Expressive Gradients & Series
   gradients: ThemeGradients;
   chartPalette: readonly [string, string, string, string, string, string];
@@ -149,6 +160,16 @@ const LightMoneyTheme: MoneyThemeColors = {
   textTertiary: '#8D96AE',
   icon: '#475569',
   overlay: 'rgba(15, 23, 42, 0.48)',
+
+  incomeBorder: '#BDEFD9',
+  warningBorder: '#FDE68A',
+  errorBorder: '#FECDD3',
+  onHero: '#FFFFFF',
+  onHeroMuted: '#E0E7FF',
+  heroPositive: '#6EE7B7',
+  heroWarning: '#FDE68A',
+  heroInfo: '#BAE6FD',
+  heroDangerText: '#FECDD3',
 
   gradients: {
     heroFinance: 'linear-gradient(135deg, #3730A3 0%, #5B21B6 55%, #0284C7 115%)',
@@ -277,6 +298,16 @@ const DarkMoneyTheme: MoneyThemeColors = {
   textTertiary: '#687699',
   icon: '#CBD5F0',
   overlay: 'rgba(3, 6, 15, 0.72)',
+
+  incomeBorder: '#1E463C',
+  warningBorder: '#4D3B1B',
+  errorBorder: '#52253A',
+  onHero: '#FFFFFF',
+  onHeroMuted: '#DDD6FE',
+  heroPositive: '#6EE7B7',
+  heroWarning: '#FBBF24',
+  heroInfo: '#BAE6FD',
+  heroDangerText: '#FECDD3',
 
   gradients: {
     heroFinance: 'linear-gradient(135deg, #272262 0%, #3E1F74 56%, #0D3C61 115%)',
@@ -407,7 +438,9 @@ export function getCardElevation(theme: MoneyThemeColors, level: 'subtle' | 'car
 /** @deprecated Use useMoneyTheme() inside components for dark-mode support. Static light palette kept for module-level usage. */
 export const MoneyTheme = LightMoneyTheme;
 
-export function getMoneyTheme(scheme: 'light' | 'dark' | null | undefined): MoneyThemeColors {
+export function getMoneyTheme(
+  scheme: 'light' | 'dark' | 'unspecified' | null | undefined,
+): MoneyThemeColors {
   return scheme === 'dark' ? DarkMoneyTheme : LightMoneyTheme;
 }
 

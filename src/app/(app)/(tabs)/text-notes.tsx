@@ -1,7 +1,12 @@
 import { SyncLoader } from '@/components/sync-loader';
 import { TextNoteCard } from '@/components/text-note-card';
 import { UserAvatar } from '@/components/user-avatar';
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import {
+  getCardElevation,
+  MoneyThemeColors,
+  Radii,
+  useMoneyTheme,
+} from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { filterAndSortTextNotes, getAllNoteTags } from '@/lib/text-notes';
 import { TextNote, TextNoteFilter, TextNoteSortOption } from '@/types/finance';
@@ -242,13 +247,16 @@ export default function TextNotesScreen() {
         showsVerticalScrollIndicator={false}
         renderItem={renderNote}
         ListHeaderComponent={
-          <View>
+          <View style={styles.headerStack}>
             {/* Header */}
             <View style={styles.headerRow}>
               <View style={styles.headerContent}>
-                <Text style={styles.eyebrow}>
-                  {user?.isGuest ? 'LOCAL NOTEBOOK' : 'CLOUD NOTES'}
-                </Text>
+                <View style={styles.eyebrowPill}>
+                  <Feather name="feather" size={11} color={theme.notes} />
+                  <Text style={styles.eyebrowText}>
+                    {user?.isGuest ? 'LOCAL NOTEBOOK' : 'CLOUD NOTES'}
+                  </Text>
+                </View>
                 <Text style={styles.title}>Notes</Text>
               </View>
 
@@ -261,27 +269,40 @@ export default function TextNotesScreen() {
                 <UserAvatar
                   uri={user?.isGuest ? undefined : user?.avatarUrl}
                   fallbackText={avatarInitial}
-                  size={38}
+                  size={40}
                 />
               </Pressable>
             </View>
 
-            {/* Quick Summary Strip */}
+            {/* Lavender Gradient Notes Summary Banner */}
             {activeNotesCount > 0 && (
-              <View style={styles.summaryStrip}>
-                <View style={styles.summaryBlock}>
-                  <Text style={styles.summaryLabel}>NOTES</Text>
+              <View style={styles.heroSummary}>
+                <View style={styles.summaryTile}>
+                  <View style={styles.summaryIconBadge}>
+                    <Feather name="file-text" size={13} color={theme.onHeroMuted} />
+                  </View>
                   <Text style={styles.summaryValue}>{activeNotesCount}</Text>
+                  <Text style={styles.summaryLabel}>NOTES</Text>
                 </View>
+
                 <View style={styles.summaryDivider} />
-                <View style={styles.summaryBlock}>
-                  <Text style={styles.summaryLabel}>PINNED</Text>
+
+                <View style={styles.summaryTile}>
+                  <View style={styles.summaryIconBadge}>
+                    <Feather name="bookmark" size={13} color={theme.heroWarning} />
+                  </View>
                   <Text style={styles.summaryValue}>{pinnedNotesCount}</Text>
+                  <Text style={styles.summaryLabel}>PINNED</Text>
                 </View>
+
                 <View style={styles.summaryDivider} />
-                <View style={styles.summaryBlock}>
-                  <Text style={styles.summaryLabel}>WORDS</Text>
+
+                <View style={styles.summaryTile}>
+                  <View style={styles.summaryIconBadge}>
+                    <Feather name="type" size={13} color={theme.heroInfo} />
+                  </View>
                   <Text style={styles.summaryValue}>{totalWords.toLocaleString()}</Text>
+                  <Text style={styles.summaryLabel}>WORDS</Text>
                 </View>
               </View>
             )}
@@ -289,13 +310,18 @@ export default function TextNotesScreen() {
             {/* Search & Create Toolbar */}
             <View style={styles.toolbar}>
               <View style={styles.searchContainer}>
-                <Feather name="search" size={16} color={theme.muted} style={styles.searchIcon} />
+                <Feather
+                  name="search"
+                  size={16}
+                  color={theme.textTertiary}
+                  style={styles.searchIcon}
+                />
                 <TextInput
                   ref={searchInputRef}
                   value={query}
                   onChangeText={setQuery}
                   placeholder="Search notes or #tags…"
-                  placeholderTextColor={theme.quiet}
+                  placeholderTextColor={theme.textTertiary}
                   style={styles.searchInput}
                   returnKeyType="search"
                   autoCorrect={false}
@@ -309,7 +335,7 @@ export default function TextNotesScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Clear search"
                   >
-                    <Feather name="x" size={12} color={theme.muted} />
+                    <Feather name="x" size={12} color={theme.textSecondary} />
                   </Pressable>
                 )}
               </View>
@@ -319,7 +345,8 @@ export default function TextNotesScreen() {
                 onPress={handleCreateNote}
                 accessibilityRole="button"
               >
-                <Text style={styles.primaryText}>+ New</Text>
+                <Feather name="plus" size={16} color={theme.onPrimary} />
+                <Text style={styles.primaryText}>New</Text>
               </Pressable>
             </View>
 
@@ -343,9 +370,14 @@ export default function TextNotesScreen() {
 
                   {pinnedNotesCount > 0 && (
                     <Pressable
-                      style={[styles.filterPill, filter === 'pinned' && styles.filterPillActive]}
+                      style={[styles.filterPill, filter === 'pinned' && styles.filterPillPinned]}
                       onPress={() => setFilter('pinned')}
                     >
+                      <Feather
+                        name="bookmark"
+                        size={11}
+                        color={filter === 'pinned' ? theme.onPrimary : theme.warning}
+                      />
                       <Text
                         style={[
                           styles.filterPillText,
@@ -380,7 +412,7 @@ export default function TextNotesScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`Sort notes: ${currentSort.label}`}
                 >
-                  <Feather name="sliders" size={12} color={theme.muted} />
+                  <Feather name="sliders" size={12} color={theme.notes} />
                   <Text style={styles.sortPillText}>{currentSort.label}</Text>
                 </Pressable>
               </View>
@@ -394,10 +426,7 @@ export default function TextNotesScreen() {
                 contentContainerStyle={styles.tagFilterRow}
               >
                 {selectedTag !== null && (
-                  <Pressable
-                    style={styles.tagFilterChip}
-                    onPress={() => setSelectedTag(null)}
-                  >
+                  <Pressable style={styles.tagFilterChip} onPress={() => setSelectedTag(null)}>
                     <Text style={styles.tagFilterText}>All tags</Text>
                   </Pressable>
                 )}
@@ -406,18 +435,10 @@ export default function TextNotesScreen() {
                   return (
                     <Pressable
                       key={tag}
-                      style={[
-                        styles.tagFilterChip,
-                        isActive && styles.tagFilterChipActive,
-                      ]}
+                      style={[styles.tagFilterChip, isActive && styles.tagFilterChipActive]}
                       onPress={() => setSelectedTag(isActive ? null : tag)}
                     >
-                      <Text
-                        style={[
-                          styles.tagFilterText,
-                          isActive && styles.tagFilterTextActive,
-                        ]}
-                      >
+                      <Text style={[styles.tagFilterText, isActive && styles.tagFilterTextActive]}>
                         #{tag} ({count})
                       </Text>
                     </Pressable>
@@ -458,7 +479,7 @@ export default function TextNotesScreen() {
                   disabled={isDeletingSelected}
                 >
                   {isDeletingSelected ? (
-                    <ActivityIndicator size="small" color={theme.surface} />
+                    <ActivityIndicator size="small" color={theme.onPrimary} />
                   ) : (
                     <Text style={styles.deleteSelectedText}>Delete</Text>
                   )}
@@ -474,7 +495,7 @@ export default function TextNotesScreen() {
                         ? 'Archived notes'
                         : filter === 'pinned'
                           ? 'Pinned notes'
-                          : 'Your notes'}
+                          : 'Your notebook'}
                   </Text>
                   <View style={styles.countPill}>
                     <Text style={styles.countPillText}>{visibleNotes.length}</Text>
@@ -492,8 +513,8 @@ export default function TextNotesScreen() {
               <View style={styles.emptyIcon}>
                 <Feather
                   name={hasSearchOrTag ? 'search' : filter === 'archived' ? 'archive' : 'edit-3'}
-                  size={22}
-                  color={theme.pine}
+                  size={24}
+                  color={theme.notes}
                 />
               </View>
 
@@ -502,7 +523,7 @@ export default function TextNotesScreen() {
                   ? 'No matching notes'
                   : filter === 'archived'
                     ? 'Nothing archived'
-                    : 'Capture thoughts & ideas'}
+                    : 'Capture thoughts & plans'}
               </Text>
 
               <Text style={styles.emptyBody}>
@@ -510,7 +531,7 @@ export default function TextNotesScreen() {
                   ? 'Try clearing your search or tag filter.'
                   : filter === 'archived'
                     ? 'Archived notes will appear here when you tuck older drafts away.'
-                    : 'Write quick notes, checklists, meeting takeaways, or plans with tags, pins, and undo/redo.'}
+                    : 'Jot down rich color-coded notes, checklists, meeting takeaways, and ideas with tags, pins, and undo/redo.'}
               </Text>
 
               {hasSearchOrTag ? (
@@ -525,10 +546,11 @@ export default function TextNotesScreen() {
                 </Pressable>
               ) : filter === 'all' ? (
                 <Pressable
-                  style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.primaryButtonWide, pressed && styles.pressed]}
                   onPress={handleCreateNote}
                 >
-                  <Text style={styles.primaryText}>+ Write first note</Text>
+                  <Feather name="plus" size={16} color={theme.onPrimary} />
+                  <Text style={styles.primaryText}>Write first note</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -543,313 +565,363 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: theme.canvas,
+      backgroundColor: theme.background,
     },
     content: {
       paddingHorizontal: 18,
-      paddingTop: 12,
-      paddingBottom: 28,
+      paddingTop: 10,
+      paddingBottom: 32,
+    },
+    headerStack: {
       gap: 12,
+      marginBottom: 14,
     },
     headerRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 16,
       gap: 12,
     },
     headerContent: {
       flex: 1,
+      gap: 4,
     },
-    eyebrow: {
-      color: theme.clay,
-      fontSize: 10,
-      fontWeight: '700',
-      letterSpacing: 1.1,
-      marginBottom: 2,
-    },
-    title: {
-      fontSize: 26,
-      fontWeight: '800',
-      color: theme.ink,
-      letterSpacing: -0.6,
-    },
-    summaryStrip: {
+    eyebrowPill: {
+      alignSelf: 'flex-start',
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: theme.pine,
-      borderRadius: 16,
-      paddingVertical: 13,
-      paddingHorizontal: 18,
-      marginBottom: 16,
+      gap: 5,
+      backgroundColor: theme.notesSoft,
+      paddingHorizontal: 9,
+      paddingVertical: 3.5,
+      borderRadius: Radii.pill,
     },
-    summaryBlock: {
-      flex: 1,
-      alignItems: 'flex-start',
-    },
-    summaryLabel: {
-      color: theme.surface,
-      opacity: 0.76,
+    eyebrowText: {
+      color: theme.notes,
       fontSize: 10,
-      fontWeight: '700',
-      letterSpacing: 0.8,
+      fontWeight: '800',
+      letterSpacing: 0.7,
+    },
+    title: {
+      color: theme.textPrimary,
+      fontSize: 28,
+      fontWeight: '800',
+      letterSpacing: -0.7,
+    },
+
+    /* Gradient Notes Summary Card */
+    heroSummary: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.gradients.heroNotesFallback,
+      experimental_backgroundImage: theme.gradients.heroNotes,
+      borderRadius: Radii.hero,
+      paddingVertical: 15,
+      paddingHorizontal: 14,
+      ...getCardElevation(theme, 'hero'),
+    },
+    summaryTile: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 3,
+    },
+    summaryIconBadge: {
+      width: 28,
+      height: 28,
+      borderRadius: 9,
+      backgroundColor: 'rgba(255, 255, 255, 0.16)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 2,
     },
     summaryValue: {
-      color: theme.surface,
-      fontSize: 19,
+      color: theme.onHero,
+      fontSize: 20,
       fontWeight: '800',
-      marginTop: 2,
+      fontVariant: ['tabular-nums'],
+    },
+    summaryLabel: {
+      color: theme.onHeroMuted,
+      fontSize: 9.5,
+      fontWeight: '800',
+      letterSpacing: 0.8,
     },
     summaryDivider: {
-      width: 1,
-      height: 28,
-      backgroundColor: theme.surface,
-      opacity: 0.2,
-      marginHorizontal: 12,
+      width: StyleSheet.hairlineWidth,
+      height: 44,
+      backgroundColor: 'rgba(255, 255, 255, 0.22)',
     },
+
+    /* Toolbar */
     toolbar: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      marginBottom: 12,
     },
     searchContainer: {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: theme.surface,
-      borderRadius: 14,
+      borderRadius: Radii.md,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
       paddingHorizontal: 12,
-      height: 46,
+      minHeight: 46,
+      ...getCardElevation(theme, 'subtle'),
     },
     searchIcon: {
       marginRight: 8,
     },
     searchInput: {
       flex: 1,
-      color: theme.ink,
-      fontSize: 14,
-      fontWeight: '500',
-      paddingVertical: 8,
+      color: theme.textPrimary,
+      fontSize: 14.5,
+      paddingVertical: 10,
     },
     clearSearchButton: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
       backgroundColor: theme.surfaceSoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
     primaryButton: {
-      backgroundColor: theme.pine,
-      borderRadius: 14,
-      paddingHorizontal: 16,
-      height: 46,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    primaryText: {
-      color: theme.surface,
-      fontWeight: '700',
-      fontSize: 14,
-    },
-    controlsRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-      marginBottom: 10,
-    },
-    filterPills: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      flexWrap: 'wrap',
-    },
-    filterPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 999,
-      backgroundColor: theme.surface,
-      borderWidth: 1,
-      borderColor: theme.line,
-    },
-    filterPillActive: {
-      backgroundColor: theme.pine,
-      borderColor: theme.pine,
-    },
-    filterPillText: {
-      color: theme.muted,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    filterPillTextActive: {
-      color: theme.surface,
-    },
-    sortPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 5,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 10,
-      backgroundColor: theme.surfaceSoft,
-    },
-    sortPillText: {
-      color: theme.ink,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    tagFilterRow: {
-      gap: 7,
-      paddingBottom: 10,
-    },
-    tagFilterChip: {
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 10,
-      backgroundColor: theme.surface,
-      borderWidth: 1,
-      borderColor: theme.line,
-    },
-    tagFilterChipActive: {
-      backgroundColor: theme.pine,
-      borderColor: theme.pine,
-    },
-    tagFilterText: {
-      color: theme.muted,
-      fontSize: 12,
-      fontWeight: '600',
-    },
-    tagFilterTextActive: {
-      color: theme.surface,
-    },
-    listHeading: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginTop: 2,
-      marginBottom: 2,
-    },
-    listTitle: {
-      color: theme.ink,
-      fontSize: 16,
-      fontWeight: '800',
-      letterSpacing: -0.2,
-    },
-    countPill: {
-      backgroundColor: theme.surfaceSoft,
-      paddingHorizontal: 8,
-      paddingVertical: 2,
-      borderRadius: 10,
-    },
-    countPillText: {
-      color: theme.ink,
-      fontSize: 11,
-      fontWeight: '700',
-    },
-    selectionToolbar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      backgroundColor: theme.surface,
-      borderWidth: 1,
-      borderColor: theme.pine,
-      borderRadius: 14,
-      marginBottom: 2,
-    },
-    selectionInfo: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    selectionCount: {
-      color: theme.ink,
-      fontSize: 13,
-      fontWeight: '800',
-    },
-    selectAllLink: {
-      color: theme.pine,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    archiveLink: {
-      color: theme.ink,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    cancelSelectionText: {
-      color: theme.muted,
-      fontSize: 12,
-      fontWeight: '600',
-    },
-    deleteSelectedButton: {
-      backgroundColor: theme.danger,
-      borderRadius: 9,
-      paddingHorizontal: 12,
-      minHeight: 32,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    deleteSelectedText: {
-      color: theme.surface,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    emptyState: {
-      backgroundColor: theme.surface,
-      borderRadius: 20,
-      borderWidth: 1,
-      borderColor: theme.line,
-      paddingHorizontal: 24,
-      paddingVertical: 36,
-      alignItems: 'center',
-      gap: 10,
-      marginTop: 8,
-    },
-    emptyIcon: {
-      width: 48,
-      height: 48,
-      borderRadius: 14,
-      backgroundColor: theme.surfaceSoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: 4,
-    },
-    emptyTitle: {
-      color: theme.ink,
-      fontSize: 18,
-      fontWeight: '800',
-      letterSpacing: -0.3,
-    },
-    emptyBody: {
-      color: theme.muted,
-      fontSize: 13,
-      lineHeight: 20,
-      textAlign: 'center',
-      maxWidth: 280,
-      marginBottom: 6,
-    },
-    secondaryEmptyButton: {
-      backgroundColor: theme.surfaceSoft,
-      borderRadius: 12,
+      minHeight: 46,
+      backgroundColor: theme.notes,
       paddingHorizontal: 16,
-      paddingVertical: 10,
+      borderRadius: Radii.md,
+      justifyContent: 'center',
+      ...getCardElevation(theme, 'card'),
     },
-    secondaryEmptyText: {
-      color: theme.ink,
-      fontWeight: '700',
-      fontSize: 13,
+    primaryButtonWide: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 48,
+      backgroundColor: theme.notes,
+      paddingHorizontal: 20,
+      borderRadius: Radii.md,
+      justifyContent: 'center',
+      marginTop: 4,
+    },
+    primaryText: {
+      color: theme.onPrimary,
+      fontWeight: '800',
+      fontSize: 14,
     },
     pressed: {
       opacity: 0.85,
     },
     buttonDisabled: {
-      opacity: 0.5,
+      opacity: 0.6,
+    },
+
+    /* Filters & Tags */
+    controlsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    filterPills: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      flexWrap: 'wrap',
+    },
+    filterPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 7.5,
+      borderRadius: Radii.pill,
+      backgroundColor: theme.surface,
+      borderWidth: 1,
+      borderColor: theme.divider,
+    },
+    filterPillActive: {
+      backgroundColor: theme.notes,
+      borderColor: theme.notes,
+    },
+    filterPillPinned: {
+      backgroundColor: theme.warning,
+      borderColor: theme.warning,
+    },
+    filterPillText: {
+      color: theme.textSecondary,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    filterPillTextActive: {
+      color: theme.onPrimary,
+    },
+    sortPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 11,
+      paddingVertical: 7.5,
+      borderRadius: Radii.pill,
+      backgroundColor: theme.notesSoft,
+    },
+    sortPillText: {
+      color: theme.notes,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+
+    tagFilterRow: {
+      flexDirection: 'row',
+      gap: 7,
+      paddingVertical: 2,
+    },
+    tagFilterChip: {
+      backgroundColor: theme.surface,
+      borderRadius: Radii.pill,
+      borderWidth: 1,
+      borderColor: theme.divider,
+      paddingHorizontal: 11,
+      paddingVertical: 5.5,
+    },
+    tagFilterChipActive: {
+      backgroundColor: theme.notesSoft,
+      borderColor: theme.notes,
+    },
+    tagFilterText: {
+      color: theme.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    tagFilterTextActive: {
+      color: theme.notes,
+      fontWeight: '800',
+    },
+
+    /* Selection Bar & Heading */
+    selectionToolbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: theme.notesSoft,
+      borderRadius: Radii.lg,
+      borderWidth: 1,
+      borderColor: theme.notes,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+    },
+    selectionInfo: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    selectionCount: {
+      color: theme.textPrimary,
+      fontSize: 14,
+      fontWeight: '800',
+    },
+    selectAllLink: {
+      color: theme.notes,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    archiveLink: {
+      color: theme.primaryText,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    cancelSelectionText: {
+      color: theme.textSecondary,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    deleteSelectedButton: {
+      backgroundColor: theme.error,
+      borderRadius: Radii.sm,
+      paddingHorizontal: 12,
+      paddingVertical: 6.5,
+      minWidth: 64,
+      alignItems: 'center',
+    },
+    deleteSelectedText: {
+      color: theme.onPrimary,
+      fontSize: 12.5,
+      fontWeight: '800',
+    },
+    listHeading: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 2,
+    },
+    listTitle: {
+      color: theme.textPrimary,
+      fontSize: 17,
+      fontWeight: '800',
+      letterSpacing: -0.3,
+    },
+    countPill: {
+      backgroundColor: theme.notesSoft,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 3,
+    },
+    countPillText: {
+      color: theme.notes,
+      fontSize: 12,
+      fontWeight: '800',
+    },
+
+    /* Empty State */
+    emptyState: {
+      backgroundColor: theme.surface,
+      borderRadius: Radii.hero,
+      borderWidth: 1,
+      borderColor: theme.divider,
+      paddingHorizontal: 24,
+      paddingVertical: 36,
+      alignItems: 'center',
+      gap: 12,
+      ...getCardElevation(theme, 'card'),
+    },
+    emptyIcon: {
+      width: 58,
+      height: 58,
+      borderRadius: 18,
+      backgroundColor: theme.notesSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 4,
+    },
+    emptyTitle: {
+      color: theme.textPrimary,
+      fontSize: 19,
+      fontWeight: '800',
+      textAlign: 'center',
+    },
+    emptyBody: {
+      color: theme.textSecondary,
+      fontSize: 13.5,
+      lineHeight: 20,
+      textAlign: 'center',
+      maxWidth: 290,
+    },
+    secondaryEmptyButton: {
+      borderRadius: Radii.md,
+      backgroundColor: theme.surfaceSoft,
+      paddingHorizontal: 18,
+      paddingVertical: 11,
+      marginTop: 4,
+    },
+    secondaryEmptyText: {
+      color: theme.textPrimary,
+      fontWeight: '700',
+      fontSize: 13.5,
     },
   });

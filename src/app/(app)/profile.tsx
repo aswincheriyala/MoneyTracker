@@ -1,6 +1,11 @@
 import { CurrencyPickerModal } from '@/components/currency-picker-modal';
 import { UserAvatar } from '@/components/user-avatar';
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import {
+  getCardElevation,
+  MoneyThemeColors,
+  Radii,
+  useMoneyTheme,
+} from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getNoteSummary } from '@/lib/finance';
@@ -11,7 +16,6 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,10 +24,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: 'system', label: 'Auto' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+const THEME_OPTIONS: {
+  value: ThemePreference;
+  label: string;
+  icon: 'smartphone' | 'sun' | 'moon';
+}[] = [
+  { value: 'system', label: 'Auto', icon: 'smartphone' },
+  { value: 'light', label: 'Light', icon: 'sun' },
+  { value: 'dark', label: 'Dark', icon: 'moon' },
 ];
 
 export default function ProfileScreen() {
@@ -32,8 +40,18 @@ export default function ProfileScreen() {
   const [themePreference, setThemePreference] = useThemePreference();
   const [currency, setCurrency] = useCurrencyPreference();
   const [currencyModalOpen, setCurrencyModalOpen] = useState(false);
-  const { user, notes, entries, signIn, signOut, syncData, syncing, lastSyncedAt, pendingChangeCount } =
-    useAppData();
+  const {
+    user,
+    notes,
+    textNotes,
+    entries,
+    signIn,
+    signOut,
+    syncData,
+    syncing,
+    lastSyncedAt,
+    pendingChangeCount,
+  } = useAppData();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
 
@@ -68,7 +86,7 @@ export default function ProfileScreen() {
       await signIn();
       Alert.alert(
         'Cloud backup enabled',
-        'Your Google account is linked and your notes are backed up.',
+        'Your Google account is linked and your data is backed up.',
       );
     } catch (error) {
       Alert.alert(
@@ -116,11 +134,10 @@ export default function ProfileScreen() {
     if (isBusy) return;
 
     if (isGuest) {
-      if (notes.length > 0) {
-        const noteLabel = notes.length === 1 ? 'note' : 'notes';
+      if (notes.length > 0 || textNotes.length > 0) {
         Alert.alert(
           'Exit guest mode?',
-          `You have ${notes.length} local ${noteLabel} on this device. Exiting guest mode will remove them unless you link a Google account first.`,
+          'Exiting guest mode will remove local data stored on this device unless you link a Google account first.',
           [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Link Google', onPress: () => void handleLinkGoogle() },
@@ -161,6 +178,7 @@ export default function ProfileScreen() {
     isBusy,
     isGuest,
     notes.length,
+    textNotes.length,
     pendingChangeCount,
     handleLinkGoogle,
     handleSyncAndSignOut,
@@ -170,20 +188,40 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        {/* Horizontal Identity Header */}
-        <View style={styles.profileHeader}>
+        {/* Identity Hero Card */}
+        <View style={styles.profileCard}>
           <UserAvatar
             uri={isGuest ? undefined : user?.avatarUrl}
             fallbackText={avatarInitial}
-            size={58}
+            size={60}
           />
           <View style={styles.profileMeta}>
             <Text style={styles.name} numberOfLines={1}>
-              {isGuest ? 'Local Notebook' : user?.displayName?.trim() || 'Chit Note User'}
+              {isGuest ? 'Local Guest Mode' : user?.displayName?.trim() || 'MoneyTracker User'}
             </Text>
             <Text style={styles.email} numberOfLines={1}>
-              {isGuest ? 'Saved on this device only' : user?.email || 'Google account'}
+              {isGuest ? 'Stored on this device only' : user?.email || 'Google account'}
             </Text>
+            <View
+              style={[
+                styles.accountBadge,
+                { backgroundColor: isGuest ? theme.warningSoft : theme.incomeSoft },
+              ]}
+            >
+              <Feather
+                name={isGuest ? 'smartphone' : 'check-circle'}
+                size={11}
+                color={isGuest ? theme.warning : theme.income}
+              />
+              <Text
+                style={[
+                  styles.accountBadgeText,
+                  { color: isGuest ? theme.warning : theme.income },
+                ]}
+              >
+                {isGuest ? 'Offline Guest' : 'Google Synced'}
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -194,27 +232,40 @@ export default function ProfileScreen() {
             <Text style={styles.heroStatValue} numberOfLines={1} adjustsFontSizeToFit>
               {formatCurrency(sumTracked, currency.code)}
             </Text>
+            <Text style={styles.heroStatSub}>Across {notes.length} ledgers</Text>
           </View>
 
-          <View style={styles.countStatCard}>
-            <Text style={styles.countStatLabel}>NOTES</Text>
-            <Text style={styles.countStatValue}>{notes.length}</Text>
+          <View style={styles.sideStatsCol}>
+            <View style={[styles.miniStatCard, { backgroundColor: theme.notesSoft }]}>
+              <Text style={[styles.miniStatLabel, { color: theme.notes }]}>NOTES</Text>
+              <Text style={styles.miniStatValue}>{textNotes.length}</Text>
+            </View>
+
+            <View style={[styles.miniStatCard, { backgroundColor: theme.infoSoft }]}>
+              <Text style={[styles.miniStatLabel, { color: theme.info }]}>ITEMS</Text>
+              <Text style={styles.miniStatValue}>{entries.length}</Text>
+            </View>
           </View>
         </View>
 
-        {/* Settings Group */}
+        {/* Preferences Section */}
         <View style={styles.sectionBlock}>
           <Text style={styles.groupHeading}>PREFERENCES</Text>
           <View style={styles.surfaceCard}>
-            <View style={styles.rowBetween}>
-              <View style={styles.flexShrink}>
-                <Text style={styles.cardTitle}>Theme</Text>
-                <Text style={styles.cardSubtitle}>App appearance on device</Text>
+            {/* Theme Picker */}
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeaderRow}>
+                <View style={[styles.settingIconBadge, { backgroundColor: theme.notesSoft }]}>
+                  <Feather name="sliders" size={16} color={theme.notes} />
+                </View>
+                <View style={styles.flexShrink}>
+                  <Text style={styles.cardTitle}>Appearance</Text>
+                  <Text style={styles.cardSubtitle}>Choose light, dark, or match device</Text>
+                </View>
               </View>
 
-              {/* Compact Segmented Control */}
               <View style={styles.segmentedTrack} accessibilityRole="radiogroup">
-                {THEME_OPTIONS.map(({ value, label }) => {
+                {THEME_OPTIONS.map(({ value, label, icon }) => {
                   const isActive = themePreference === value;
                   return (
                     <Pressable
@@ -224,9 +275,12 @@ export default function ProfileScreen() {
                       accessibilityRole="radio"
                       accessibilityState={{ checked: isActive }}
                     >
-                      <Text
-                        style={[styles.segmentText, isActive && styles.segmentTextActive]}
-                      >
+                      <Feather
+                        name={icon}
+                        size={13}
+                        color={isActive ? theme.onPrimary : theme.textSecondary}
+                      />
+                      <Text style={[styles.segmentText, isActive && styles.segmentTextActive]}>
                         {label}
                       </Text>
                     </Pressable>
@@ -237,7 +291,17 @@ export default function ProfileScreen() {
 
             <View style={styles.divider} />
 
-            <View style={styles.rowBetween}>
+            {/* Currency Picker */}
+            <Pressable
+              style={({ pressed }) => [styles.rowBetween, pressed && styles.pressed]}
+              onPress={() => setCurrencyModalOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Change currency"
+            >
+              <View style={[styles.settingIconBadge, { backgroundColor: theme.infoSoft }]}>
+                <Feather name="globe" size={16} color={theme.info} />
+              </View>
+
               <View style={styles.flexShrink}>
                 <Text style={styles.cardTitle}>Currency</Text>
                 <Text style={styles.cardSubtitle}>
@@ -245,28 +309,25 @@ export default function ProfileScreen() {
                 </Text>
               </View>
 
-              <Pressable
-                style={({ pressed }) => [styles.currencyPillButton, pressed && styles.pressedScale]}
-                onPress={() => setCurrencyModalOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Change currency"
-              >
+              <View style={styles.currencyPillButton}>
                 <Text style={styles.currencyPillSymbol}>{currency.symbol}</Text>
                 <Text style={styles.currencyPillCode}>{currency.code}</Text>
-                <Feather name="chevron-right" size={14} color={theme.muted} />
-              </Pressable>
-            </View>
+                <Feather name="chevron-right" size={14} color={theme.primaryText} />
+              </View>
+            </Pressable>
           </View>
         </View>
 
-        {/* Cloud & Sync Group */}
+        {/* Cloud & Sync Section */}
         <View style={styles.sectionBlock}>
           <Text style={styles.groupHeading}>BACKUP & SYNC</Text>
           {isGuest ? (
             <View style={styles.surfaceCard}>
               <View style={styles.syncHeaderRow}>
-                <View style={styles.statusDotWrapper}>
-                  <View style={[styles.statusDot, styles.statusDotPending]} />
+                <View style={styles.syncTitleGroup}>
+                  <View style={[styles.settingIconBadge, { backgroundColor: theme.warningSoft }]}>
+                    <Feather name="cloud-off" size={16} color={theme.warning} />
+                  </View>
                   <Text style={styles.cardTitle}>Cloud backup</Text>
                 </View>
 
@@ -278,14 +339,14 @@ export default function ProfileScreen() {
               </View>
 
               <Text style={styles.guestSyncCopy}>
-                Link a Google account anytime to back up your notes and sync across devices. Your existing local notes will be kept.
+                Link a Google account anytime to back up your ledgers and notes across devices. All local items are preserved.
               </Text>
 
               <Pressable
                 style={({ pressed }) => [
                   styles.linkGoogleButton,
                   isBusy && styles.buttonDisabled,
-                  pressed && !isBusy && styles.pressedScale,
+                  pressed && !isBusy && styles.pressed,
                 ]}
                 onPress={() => void handleLinkGoogle()}
                 disabled={isBusy}
@@ -293,22 +354,34 @@ export default function ProfileScreen() {
                 accessibilityState={{ disabled: isBusy, busy: isLinking }}
               >
                 {isLinking ? (
-                  <ActivityIndicator size="small" color={theme.surface} />
+                  <ActivityIndicator size="small" color={theme.onPrimary} />
                 ) : (
-                  <Text style={styles.linkGoogleButtonText}>Link Google account</Text>
+                  <>
+                    <Feather name="upload-cloud" size={16} color={theme.onPrimary} />
+                    <Text style={styles.linkGoogleButtonText}>Link Google account</Text>
+                  </>
                 )}
               </Pressable>
             </View>
           ) : (
             <View style={styles.surfaceCard}>
               <View style={styles.syncHeaderRow}>
-                <View style={styles.statusDotWrapper}>
+                <View style={styles.syncTitleGroup}>
                   <View
                     style={[
-                      styles.statusDot,
-                      pendingChangeCount > 0 ? styles.statusDotPending : styles.statusDotSynced,
+                      styles.settingIconBadge,
+                      {
+                        backgroundColor:
+                          pendingChangeCount > 0 ? theme.warningSoft : theme.incomeSoft,
+                      },
                     ]}
-                  />
+                  >
+                    <Feather
+                      name="cloud"
+                      size={16}
+                      color={pendingChangeCount > 0 ? theme.warning : theme.income}
+                    />
+                  </View>
                   <Text style={styles.cardTitle}>Cloud backup</Text>
                 </View>
 
@@ -334,14 +407,14 @@ export default function ProfileScreen() {
               <View style={styles.syncFooterRow}>
                 <View style={styles.flexShrink}>
                   <Text style={styles.metaLabel}>Last synced · {formattedLastSync}</Text>
-                  <Text style={styles.metaHint}>Auto-syncs automatically in the background</Text>
+                  <Text style={styles.metaHint}>Auto-syncs securely in the background</Text>
                 </View>
 
                 <Pressable
                   style={({ pressed }) => [
                     styles.syncPillButton,
                     isBusy && styles.buttonDisabled,
-                    pressed && !isBusy && styles.pressedScale,
+                    pressed && !isBusy && styles.pressed,
                   ]}
                   onPress={() => void handleSync()}
                   disabled={isBusy}
@@ -349,9 +422,12 @@ export default function ProfileScreen() {
                   accessibilityState={{ disabled: isBusy, busy: syncing }}
                 >
                   {syncing ? (
-                    <ActivityIndicator size="small" color={theme.surface} />
+                    <ActivityIndicator size="small" color={theme.onPrimary} />
                   ) : (
-                    <Text style={styles.syncPillText}>Sync now</Text>
+                    <>
+                      <Feather name="refresh-cw" size={13} color={theme.onPrimary} />
+                      <Text style={styles.syncPillText}>Sync now</Text>
+                    </>
                   )}
                 </Pressable>
               </View>
@@ -359,28 +435,29 @@ export default function ProfileScreen() {
           )}
         </View>
 
-        {/* Sign Out / Exit Guest Mode */}
-        <View style={styles.footerSection}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.signOutButton,
-              isBusy && styles.buttonDisabled,
-              pressed && !isBusy && styles.pressedScale,
-            ]}
-            onPress={handleSignOut}
-            disabled={isBusy}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: isBusy, busy: isSigningOut }}
-          >
-            {isSigningOut ? (
-              <ActivityIndicator size="small" color={theme.danger} />
-            ) : (
+        {/* Sign Out */}
+        <Pressable
+          style={({ pressed }) => [
+            styles.signOutButton,
+            isBusy && styles.buttonDisabled,
+            pressed && !isBusy && styles.pressed,
+          ]}
+          onPress={handleSignOut}
+          disabled={isBusy}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isBusy, busy: isSigningOut }}
+        >
+          {isSigningOut ? (
+            <ActivityIndicator size="small" color={theme.error} />
+          ) : (
+            <>
+              <Feather name="log-out" size={16} color={theme.error} />
               <Text style={styles.signOutText}>
                 {isGuest ? 'Exit guest mode' : 'Sign out'}
               </Text>
-            )}
-          </Pressable>
-        </View>
+            </>
+          )}
+        </Pressable>
       </ScrollView>
 
       <CurrencyPickerModal
@@ -397,299 +474,326 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: theme.canvas,
+      backgroundColor: theme.background,
     },
     container: {
       flexGrow: 1,
-      paddingHorizontal: 20,
-      paddingTop: 16,
-      paddingBottom: 32,
-      gap: 24,
+      paddingHorizontal: 18,
+      paddingTop: 12,
+      paddingBottom: 34,
+      gap: 20,
     },
     flexShrink: {
       flex: 1,
-      paddingRight: 12,
+      paddingRight: 8,
     },
 
-    /* Profile Header */
-    profileHeader: {
+    /* Profile Card */
+    profileCard: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 16,
-      paddingVertical: 4,
+      backgroundColor: theme.surface,
+      borderRadius: Radii.hero,
+      borderWidth: 1,
+      borderColor: theme.divider,
+      padding: 18,
+      ...getCardElevation(theme, 'card'),
     },
     profileMeta: {
       flex: 1,
-      gap: 3,
+      gap: 4,
     },
     name: {
-      fontSize: 22,
+      color: theme.textPrimary,
+      fontSize: 20,
       fontWeight: '800',
-      color: theme.ink,
-      letterSpacing: -0.4,
+      letterSpacing: -0.3,
     },
     email: {
-      color: theme.muted,
-      fontSize: 14,
+      color: theme.textSecondary,
+      fontSize: 13,
       fontWeight: '500',
     },
+    accountBadge: {
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 9,
+      paddingVertical: 3.5,
+      marginTop: 3,
+    },
+    accountBadgeText: {
+      fontSize: 11,
+      fontWeight: '800',
+    },
 
-    /* Bento Stats */
+    /* Bento Overview */
     bentoRow: {
       flexDirection: 'row',
-      gap: 12,
+      gap: 10,
     },
     heroStatCard: {
-      flex: 2,
-      backgroundColor: theme.pine,
-      borderRadius: 16,
+      flex: 1.5,
+      backgroundColor: theme.gradients.heroFinanceFallback,
+      experimental_backgroundImage: theme.gradients.heroFinance,
+      borderRadius: Radii.xl,
       padding: 18,
-      justifyContent: 'space-between',
-      minHeight: 96,
-      ...Platform.select({
-        ios: {
-          shadowColor: theme.pine,
-          shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.22,
-          shadowRadius: 12,
-        },
-        android: {
-          elevation: 4,
-        },
-      }),
+      justifyContent: 'center',
+      gap: 4,
+      ...getCardElevation(theme, 'hero'),
     },
     heroStatLabel: {
-      color: theme.surface,
-      opacity: 0.78,
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 0.8,
+      color: theme.onHeroMuted,
+      fontSize: 10,
+      fontWeight: '800',
+      letterSpacing: 0.9,
     },
     heroStatValue: {
-      color: theme.surface,
-      fontSize: 24,
+      color: theme.onHero,
+      fontSize: 26,
       fontWeight: '800',
-      letterSpacing: -0.5,
-      marginTop: 8,
+      letterSpacing: -0.7,
+      fontVariant: ['tabular-nums'],
     },
-    countStatCard: {
+    heroStatSub: {
+      color: theme.onHeroMuted,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    sideStatsCol: {
       flex: 1,
-      backgroundColor: theme.surface,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: theme.line,
-      padding: 18,
-      justifyContent: 'space-between',
-      minHeight: 96,
+      gap: 10,
     },
-    countStatLabel: {
-      color: theme.muted,
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 0.8,
+    miniStatCard: {
+      flex: 1,
+      borderRadius: Radii.lg,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      justifyContent: 'center',
+      gap: 2,
     },
-    countStatValue: {
-      color: theme.ink,
-      fontSize: 24,
+    miniStatLabel: {
+      fontSize: 9.5,
       fontWeight: '800',
-      marginTop: 8,
+      letterSpacing: 0.7,
+    },
+    miniStatValue: {
+      color: theme.textPrimary,
+      fontSize: 20,
+      fontWeight: '800',
+      fontVariant: ['tabular-nums'],
     },
 
-    /* Grouped Sections */
+    /* Sections */
     sectionBlock: {
       gap: 8,
     },
     groupHeading: {
-      color: theme.muted,
+      color: theme.textSecondary,
       fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 0.9,
+      fontWeight: '800',
+      letterSpacing: 0.85,
       marginLeft: 4,
     },
     surfaceCard: {
       backgroundColor: theme.surface,
-      borderRadius: 16,
+      borderRadius: Radii.xl,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
       padding: 16,
       gap: 14,
+      ...getCardElevation(theme, 'subtle'),
+    },
+    settingBlock: {
+      gap: 12,
+    },
+    settingHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    settingIconBadge: {
+      width: 36,
+      height: 36,
+      borderRadius: Radii.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     rowBetween: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      gap: 12,
     },
     cardTitle: {
-      color: theme.ink,
+      color: theme.textPrimary,
+      fontSize: 15.5,
       fontWeight: '700',
-      fontSize: 15,
     },
     cardSubtitle: {
-      color: theme.muted,
-      fontSize: 12,
-      marginTop: 2,
+      color: theme.textSecondary,
+      fontSize: 12.5,
+      marginTop: 1,
+    },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: theme.divider,
     },
 
-    /* Segmented Control */
+    /* Segmented Appearance */
     segmentedTrack: {
       flexDirection: 'row',
-      backgroundColor: theme.canvas,
-      borderRadius: 10,
-      padding: 3,
-      borderWidth: 1,
-      borderColor: theme.line,
+      backgroundColor: theme.surfaceSoft,
+      borderRadius: Radii.md,
+      padding: 4,
+      gap: 4,
     },
     segmentPill: {
-      paddingVertical: 6,
-      paddingHorizontal: 11,
-      borderRadius: 7,
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+      paddingVertical: 9,
+      borderRadius: Radii.sm,
     },
     segmentPillActive: {
-      backgroundColor: theme.pine,
+      backgroundColor: theme.primary,
     },
     segmentText: {
-      color: theme.muted,
+      color: theme.textSecondary,
+      fontSize: 12.5,
       fontWeight: '700',
-      fontSize: 12,
     },
     segmentTextActive: {
-      color: theme.surface,
+      color: theme.onPrimary,
     },
+
     currencyPillButton: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      backgroundColor: theme.canvas,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: theme.line,
-      paddingVertical: 7,
+      gap: 5,
+      backgroundColor: theme.primarySoft,
+      borderRadius: Radii.pill,
       paddingHorizontal: 11,
+      paddingVertical: 7,
     },
     currencyPillSymbol: {
-      color: theme.ink,
+      color: theme.primaryText,
+      fontSize: 13.5,
       fontWeight: '800',
-      fontSize: 13,
     },
     currencyPillCode: {
-      color: theme.muted,
-      fontWeight: '700',
-      fontSize: 12,
+      color: theme.primaryText,
+      fontSize: 12.5,
+      fontWeight: '800',
     },
 
-    /* Cloud & Sync */
+    /* Sync */
     syncHeaderRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: 10,
     },
-    statusDotWrapper: {
+    syncTitleGroup: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
-    },
-    statusDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-    },
-    statusDotSynced: {
-      backgroundColor: theme.pine,
-    },
-    statusDotPending: {
-      backgroundColor: theme.danger,
+      gap: 12,
     },
     statusBadge: {
-      backgroundColor: theme.surfaceSoft,
+      backgroundColor: theme.incomeSoft,
+      borderRadius: Radii.pill,
       paddingHorizontal: 10,
       paddingVertical: 4,
-      borderRadius: 20,
     },
     statusBadgePending: {
-      backgroundColor: theme.dangerSoft,
+      backgroundColor: theme.warningSoft,
     },
     statusBadgeText: {
-      color: theme.ink,
-      fontSize: 11,
-      fontWeight: '700',
+      color: theme.income,
+      fontSize: 11.5,
+      fontWeight: '800',
     },
     statusBadgeTextPending: {
-      color: theme.danger,
+      color: theme.warning,
     },
-    divider: {
-      height: 1,
-      backgroundColor: theme.line,
+    guestSyncCopy: {
+      color: theme.textSecondary,
+      fontSize: 13.5,
+      lineHeight: 20,
+    },
+    linkGoogleButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      minHeight: 48,
+      backgroundColor: theme.primary,
+      borderRadius: Radii.md,
+    },
+    linkGoogleButtonText: {
+      color: theme.onPrimary,
+      fontSize: 14.5,
+      fontWeight: '800',
     },
     syncFooterRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: 10,
     },
     metaLabel: {
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 13,
       fontWeight: '600',
     },
     metaHint: {
-      color: theme.muted,
-      fontSize: 12,
+      color: theme.textSecondary,
+      fontSize: 11.5,
       marginTop: 2,
     },
     syncPillButton: {
-      backgroundColor: theme.pine,
-      borderRadius: 10,
-      paddingHorizontal: 16,
-      minHeight: 38,
-      minWidth: 94,
-      justifyContent: 'center',
+      flexDirection: 'row',
       alignItems: 'center',
+      gap: 6,
+      backgroundColor: theme.primary,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      minWidth: 100,
+      justifyContent: 'center',
     },
     syncPillText: {
-      color: theme.surface,
-      fontWeight: '700',
-      fontSize: 13,
-    },
-    guestSyncCopy: {
-      color: theme.muted,
-      fontSize: 13,
-      lineHeight: 19,
-    },
-    linkGoogleButton: {
-      backgroundColor: theme.pine,
-      borderRadius: 12,
-      minHeight: 46,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    linkGoogleButtonText: {
-      color: theme.surface,
-      fontWeight: '700',
-      fontSize: 14,
+      color: theme.onPrimary,
+      fontSize: 12.5,
+      fontWeight: '800',
     },
 
-    /* Sign Out */
-    footerSection: {
-      marginTop: 4,
-    },
+    /* Sign out */
     signOutButton: {
-      backgroundColor: theme.dangerSoft,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: theme.danger,
-      minHeight: 48,
-      justifyContent: 'center',
+      flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      minHeight: 50,
+      backgroundColor: theme.errorSoft,
+      borderRadius: Radii.lg,
+      borderWidth: 1,
+      borderColor: theme.errorBorder,
+      marginTop: 2,
     },
     signOutText: {
-      color: theme.danger,
-      fontWeight: '700',
+      color: theme.error,
       fontSize: 15,
+      fontWeight: '800',
     },
-    pressedScale: {
-      opacity: 0.82,
-      transform: [{ scale: 0.985 }],
+    pressed: {
+      opacity: 0.84,
     },
     buttonDisabled: {
-      opacity: 0.5,
+      opacity: 0.6,
     },
   });

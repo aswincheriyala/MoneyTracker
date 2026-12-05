@@ -1,5 +1,10 @@
 import { AnimatedModal } from '@/components/animated-modal';
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import {
+  getCardElevation,
+  MoneyThemeColors,
+  Radii,
+  useMoneyTheme,
+} from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import {
   countWords,
@@ -29,9 +34,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 const COLOR_OPTIONS: { key: TextNoteColor; label: string }[] = [
   { key: 'default', label: 'Paper' },
-  { key: 'pine', label: 'Pine' },
-  { key: 'sand', label: 'Sand' },
-  { key: 'clay', label: 'Clay' },
+  { key: 'lavender', label: 'Lavender' },
+  { key: 'pine', label: 'Mint' },
+  { key: 'sky', label: 'Sky' },
+  { key: 'sand', label: 'Amber' },
+  { key: 'clay', label: 'Coral' },
 ];
 
 type SelectionRange = { start: number; end: number };
@@ -74,7 +81,6 @@ export default function WriteNoteScreen() {
     end: (existingNote?.content ?? '').length,
   });
 
-  // Undo / redo history for body content
   const [history, setHistory] = useState<string[]>([existingNote?.content ?? '']);
   const [historyIndex, setHistoryIndex] = useState(0);
 
@@ -111,6 +117,8 @@ export default function WriteNoteScreen() {
   const charCount = content.length;
   const canUndo = historyIndex > 0;
   const canRedo = historyIndex < history.length - 1;
+
+  const activeTint = theme.noteTints[colorKey] ?? theme.noteTints.default;
 
   const flushSave = useCallback(async () => {
     if (isDeletedRef.current) return;
@@ -283,7 +291,8 @@ export default function WriteNoteScreen() {
     const start = Math.max(0, Math.min(selection.start, content.length));
     const before = content.slice(0, start);
     const lines = before.split('\n');
-    const prevLine = lines[lines.length - 1] === '' ? lines[lines.length - 2] ?? '' : lines[lines.length - 1];
+    const prevLine =
+      lines[lines.length - 1] === '' ? lines[lines.length - 2] ?? '' : lines[lines.length - 1];
     const match = prevLine.match(/^\s*(\d+)\.\s/);
     const nextNumber = match ? Number(match[1]) + 1 : 1;
     insertAtCursor(`${nextNumber}. `, true);
@@ -415,19 +424,6 @@ export default function WriteNoteScreen() {
     ]);
   };
 
-  const colorSwatch = (key: TextNoteColor) => {
-    switch (key) {
-      case 'pine':
-        return theme.pine;
-      case 'sand':
-        return theme.sand;
-      case 'clay':
-        return theme.clay;
-      default:
-        return theme.surfaceSoft;
-    }
-  };
-
   if (id !== 'new' && !existingNote && !createdNoteId) {
     return (
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -442,10 +438,14 @@ export default function WriteNoteScreen() {
     );
   }
 
-  const accentColor = colorKey !== 'default' ? colorSwatch(colorKey) : null;
-
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+    <SafeAreaView
+      style={[
+        styles.screen,
+        colorKey !== 'default' && { backgroundColor: activeTint.background },
+      ]}
+      edges={['top', 'bottom']}
+    >
       {/* Top Bar */}
       <View style={styles.topBar}>
         <Pressable
@@ -455,7 +455,7 @@ export default function WriteNoteScreen() {
           accessibilityRole="button"
           accessibilityLabel="Save and go back"
         >
-          <Feather name="arrow-left" size={20} color={theme.ink} />
+          <Feather name="arrow-left" size={20} color={theme.textPrimary} />
         </Pressable>
 
         <View style={styles.saveBadge}>
@@ -470,11 +470,7 @@ export default function WriteNoteScreen() {
             ]}
           />
           <Text style={styles.saveText}>
-            {saveState === 'saving'
-              ? 'Saving…'
-              : saveState === 'saved'
-                ? 'Saved'
-                : 'New note'}
+            {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : 'Draft'}
           </Text>
         </View>
 
@@ -493,7 +489,7 @@ export default function WriteNoteScreen() {
             <Feather
               name="bookmark"
               size={18}
-              color={isPinned ? theme.surface : theme.ink}
+              color={isPinned ? theme.onPrimary : theme.textPrimary}
             />
           </Pressable>
 
@@ -504,7 +500,7 @@ export default function WriteNoteScreen() {
             accessibilityRole="button"
             accessibilityLabel="Share note"
           >
-            <Feather name="share" size={18} color={theme.ink} />
+            <Feather name="share-2" size={17} color={theme.textPrimary} />
           </Pressable>
 
           <Pressable
@@ -514,12 +510,14 @@ export default function WriteNoteScreen() {
             accessibilityRole="button"
             accessibilityLabel="More note options"
           >
-            <Feather name="more-horizontal" size={19} color={theme.ink} />
+            <Feather name="more-horizontal" size={19} color={theme.textPrimary} />
           </Pressable>
         </View>
       </View>
 
-      {accentColor && <View style={[styles.accentBar, { backgroundColor: accentColor }]} />}
+      {colorKey !== 'default' && (
+        <View style={[styles.accentBar, { backgroundColor: activeTint.accent }]} />
+      )}
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -536,8 +534,8 @@ export default function WriteNoteScreen() {
             ref={titleInputRef}
             value={title}
             onChangeText={handleTitleChange}
-            placeholder="Title"
-            placeholderTextColor={theme.quiet}
+            placeholder="Note title…"
+            placeholderTextColor={theme.textTertiary}
             style={styles.titleInput}
             returnKeyType="next"
             blurOnSubmit={false}
@@ -548,7 +546,7 @@ export default function WriteNoteScreen() {
           {/* Live Metadata */}
           <View style={styles.metaStrip}>
             <Text style={styles.metaText}>
-              {existingNote ? `Edited ${formatRelativeNoteTime(existingNote.updatedAt)}` : 'Draft'}
+              {existingNote ? `Edited ${formatRelativeNoteTime(existingNote.updatedAt)}` : 'New draft'}
             </Text>
             <Text style={styles.metaDot}>·</Text>
             <Text style={styles.metaText}>
@@ -569,12 +567,12 @@ export default function WriteNoteScreen() {
             {tags.map((tag) => (
               <Pressable
                 key={tag}
-                style={styles.tagChip}
+                style={[styles.tagChip, { backgroundColor: activeTint.badgeBg }]}
                 onPress={() => handleRemoveTag(tag)}
                 accessibilityLabel={`Remove tag ${tag}`}
               >
-                <Text style={styles.tagChipText}>#{tag}</Text>
-                <Feather name="x" size={11} color={theme.muted} />
+                <Text style={[styles.tagChipText, { color: activeTint.badgeText }]}>#{tag}</Text>
+                <Feather name="x" size={11} color={activeTint.badgeText} />
               </Pressable>
             ))}
 
@@ -586,7 +584,7 @@ export default function WriteNoteScreen() {
                   value={draftTag}
                   onChangeText={setDraftTag}
                   placeholder="tag"
-                  placeholderTextColor={theme.quiet}
+                  placeholderTextColor={theme.textTertiary}
                   style={styles.tagInput}
                   autoFocus
                   autoCapitalize="none"
@@ -603,7 +601,7 @@ export default function WriteNoteScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Add tag"
               >
-                <Feather name="hash" size={11} color={theme.pine} />
+                <Feather name="hash" size={11} color={theme.notes} />
                 <Text style={styles.addTagText}>Add tag</Text>
               </Pressable>
             )}
@@ -617,7 +615,7 @@ export default function WriteNoteScreen() {
             onSelectionChange={(event) => setSelection(event.nativeEvent.selection)}
             selection={selection}
             placeholder="Start writing…"
-            placeholderTextColor={theme.quiet}
+            placeholderTextColor={theme.textTertiary}
             style={styles.bodyInput}
             multiline
             textAlignVertical="top"
@@ -641,7 +639,11 @@ export default function WriteNoteScreen() {
               accessibilityRole="button"
               accessibilityLabel="Undo"
             >
-              <Feather name="rotate-ccw" size={16} color={canUndo ? theme.ink : theme.quiet} />
+              <Feather
+                name="rotate-ccw"
+                size={16}
+                color={canUndo ? theme.textPrimary : theme.textTertiary}
+              />
             </Pressable>
 
             <Pressable
@@ -651,7 +653,11 @@ export default function WriteNoteScreen() {
               accessibilityRole="button"
               accessibilityLabel="Redo"
             >
-              <Feather name="rotate-cw" size={16} color={canRedo ? theme.ink : theme.quiet} />
+              <Feather
+                name="rotate-cw"
+                size={16}
+                color={canRedo ? theme.textPrimary : theme.textTertiary}
+              />
             </Pressable>
 
             <View style={styles.toolDivider} />
@@ -662,7 +668,7 @@ export default function WriteNoteScreen() {
               accessibilityRole="button"
               accessibilityLabel="Insert bullet item"
             >
-              <Feather name="list" size={14} color={theme.ink} />
+              <Feather name="list" size={14} color={theme.notes} />
               <Text style={styles.toolChipText}>Bullet</Text>
             </Pressable>
 
@@ -681,7 +687,7 @@ export default function WriteNoteScreen() {
               accessibilityRole="button"
               accessibilityLabel="Insert divider line"
             >
-              <Feather name="minus" size={14} color={theme.ink} />
+              <Feather name="minus" size={14} color={theme.textSecondary} />
               <Text style={styles.toolChipText}>Divider</Text>
             </Pressable>
 
@@ -691,7 +697,7 @@ export default function WriteNoteScreen() {
               accessibilityRole="button"
               accessibilityLabel="Insert timestamp"
             >
-              <Feather name="clock" size={14} color={theme.ink} />
+              <Feather name="clock" size={14} color={theme.info} />
               <Text style={styles.toolChipText}>Time</Text>
             </Pressable>
 
@@ -699,13 +705,15 @@ export default function WriteNoteScreen() {
 
             {COLOR_OPTIONS.map((option) => {
               const isSelected = colorKey === option.key;
+              const swatchTint = theme.noteTints[option.key];
+              const swatchColor = option.key === 'default' ? theme.surfaceSoft : swatchTint.accent;
               return (
                 <Pressable
                   key={option.key}
                   style={[
                     styles.swatchBtn,
-                    { backgroundColor: colorSwatch(option.key) },
-                    isSelected && styles.swatchBtnActive,
+                    { backgroundColor: swatchColor },
+                    isSelected && [styles.swatchBtnActive, { borderColor: theme.textPrimary }],
                   ]}
                   onPress={() => handleSelectColor(option.key)}
                   accessibilityRole="radio"
@@ -723,25 +731,31 @@ export default function WriteNoteScreen() {
         <View style={styles.modalHeader}>
           <Text style={styles.modalTitle}>Note options</Text>
           <Pressable onPress={() => setActionsModalOpen(false)} hitSlop={8}>
-            <Feather name="x" size={18} color={theme.muted} />
+            <Feather name="x" size={18} color={theme.textSecondary} />
           </Pressable>
         </View>
 
         <View style={styles.modalList}>
           <Pressable style={styles.modalRow} onPress={() => void handleDuplicate()}>
-            <Feather name="copy" size={17} color={theme.ink} />
+            <View style={[styles.modalIcon, { backgroundColor: theme.primarySoft }]}>
+              <Feather name="copy" size={15} color={theme.primaryText} />
+            </View>
             <Text style={styles.modalRowText}>Duplicate note</Text>
           </Pressable>
 
           <Pressable style={styles.modalRow} onPress={handleToggleArchive}>
-            <Feather name="archive" size={17} color={theme.ink} />
+            <View style={[styles.modalIcon, { backgroundColor: theme.notesSoft }]}>
+              <Feather name="archive" size={15} color={theme.notes} />
+            </View>
             <Text style={styles.modalRowText}>
               {isArchived ? 'Restore from archive' : 'Archive note'}
             </Text>
           </Pressable>
 
           <Pressable style={[styles.modalRow, styles.modalRowDanger]} onPress={handleDelete}>
-            <Feather name="trash-2" size={17} color={theme.danger} />
+            <View style={[styles.modalIcon, { backgroundColor: theme.errorSoft }]}>
+              <Feather name="trash-2" size={15} color={theme.error} />
+            </View>
             <Text style={[styles.modalRowText, styles.modalRowDangerText]}>Delete note</Text>
           </Pressable>
         </View>
@@ -754,7 +768,7 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: theme.canvas,
+      backgroundColor: theme.background,
     },
     flex: {
       flex: 1,
@@ -763,78 +777,76 @@ const makeStyles = (theme: MoneyThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 16,
+      paddingHorizontal: 14,
       paddingVertical: 10,
-      borderBottomWidth: 1,
-      borderBottomColor: theme.line,
+      gap: 10,
     },
     topIconBtn: {
-      width: 36,
-      height: 36,
-      borderRadius: 11,
+      width: 38,
+      height: 38,
+      borderRadius: 12,
       backgroundColor: theme.surface,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
       alignItems: 'center',
       justifyContent: 'center',
     },
     topIconBtnActive: {
-      backgroundColor: theme.pine,
-      borderColor: theme.pine,
-    },
-    saveBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 999,
-      backgroundColor: theme.surface,
-      borderWidth: 1,
-      borderColor: theme.line,
-    },
-    saveDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-    },
-    saveDotSaving: {
-      backgroundColor: theme.clay,
-    },
-    saveDotSaved: {
-      backgroundColor: theme.paid,
-    },
-    saveDotIdle: {
-      backgroundColor: theme.quiet,
-    },
-    saveText: {
-      color: theme.muted,
-      fontSize: 11,
-      fontWeight: '700',
+      backgroundColor: theme.warning,
+      borderColor: theme.warning,
     },
     topActions: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
     },
+    saveBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: theme.surface,
+      borderRadius: Radii.pill,
+      borderWidth: 1,
+      borderColor: theme.divider,
+      paddingHorizontal: 11,
+      paddingVertical: 5.5,
+    },
+    saveDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 3.5,
+    },
+    saveDotIdle: {
+      backgroundColor: theme.textTertiary,
+    },
+    saveDotSaving: {
+      backgroundColor: theme.warning,
+    },
+    saveDotSaved: {
+      backgroundColor: theme.incomeBright,
+    },
+    saveText: {
+      color: theme.textSecondary,
+      fontSize: 11.5,
+      fontWeight: '700',
+    },
     accentBar: {
-      height: 4,
+      height: 3.5,
       width: '100%',
     },
+
     editorContainer: {
-      flexGrow: 1,
       paddingHorizontal: 20,
-      paddingTop: 18,
-      paddingBottom: 40,
+      paddingTop: 14,
+      paddingBottom: 32,
       gap: 12,
     },
     titleInput: {
-      color: theme.ink,
-      fontFamily: 'serif',
+      color: theme.textPrimary,
       fontSize: 27,
-      fontWeight: '700',
-      letterSpacing: -0.4,
-      paddingVertical: 2,
+      fontWeight: '800',
+      letterSpacing: -0.6,
+      paddingVertical: 4,
     },
     metaStrip: {
       flexDirection: 'row',
@@ -843,47 +855,31 @@ const makeStyles = (theme: MoneyThemeColors) =>
       gap: 6,
     },
     metaText: {
-      color: theme.quiet,
+      color: theme.textTertiary,
       fontSize: 12,
       fontWeight: '600',
     },
     metaDot: {
-      color: theme.quiet,
-      fontSize: 12,
+      color: theme.textTertiary,
+      fontSize: 11,
     },
+
     tagsWrap: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       alignItems: 'center',
       gap: 7,
+      paddingVertical: 2,
     },
     tagChip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 5,
-      backgroundColor: theme.surface,
-      borderWidth: 1,
-      borderColor: theme.line,
-      borderRadius: 999,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-    },
-    tagChipText: {
-      color: theme.ink,
-      fontSize: 12,
-      fontWeight: '600',
-    },
-    addTagPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      backgroundColor: theme.surfaceSoft,
-      borderRadius: 999,
+      borderRadius: Radii.pill,
       paddingHorizontal: 10,
       paddingVertical: 5,
     },
-    addTagText: {
-      color: theme.pine,
+    tagChipText: {
       fontSize: 12,
       fontWeight: '700',
     },
@@ -891,52 +887,65 @@ const makeStyles = (theme: MoneyThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: theme.surface,
+      borderRadius: Radii.pill,
       borderWidth: 1,
-      borderColor: theme.pine,
-      borderRadius: 999,
+      borderColor: theme.notes,
       paddingHorizontal: 10,
-      paddingVertical: 3,
-      minWidth: 84,
+      paddingVertical: 4,
+      minWidth: 90,
     },
     tagHash: {
-      color: theme.muted,
+      color: theme.notes,
+      fontWeight: '800',
+      fontSize: 12,
+    },
+    tagInput: {
+      color: theme.textPrimary,
+      fontSize: 12,
+      paddingVertical: 0,
+      minWidth: 64,
+    },
+    addTagPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: theme.notesSoft,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    addTagText: {
+      color: theme.notes,
       fontSize: 12,
       fontWeight: '700',
     },
-    tagInput: {
-      color: theme.ink,
-      fontSize: 12,
-      fontWeight: '600',
-      minWidth: 54,
-      paddingVertical: 2,
-    },
+
     bodyInput: {
-      flex: 1,
+      color: theme.textPrimary,
+      fontSize: 16.5,
+      lineHeight: 26,
       minHeight: 280,
-      color: theme.ink,
-      fontSize: 16,
-      lineHeight: 25,
       paddingTop: 6,
     },
+
+    /* Bottom Utility Bar */
     utilityBar: {
-      borderTopWidth: 1,
-      borderTopColor: theme.line,
       backgroundColor: theme.surface,
-      paddingVertical: 8,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.divider,
+      paddingVertical: 9,
+      ...getCardElevation(theme, 'subtle'),
     },
     utilityRow: {
-      flexDirection: 'row',
+      paddingHorizontal: 14,
       alignItems: 'center',
       gap: 8,
-      paddingHorizontal: 14,
     },
     toolBtn: {
-      width: 34,
-      height: 34,
-      borderRadius: 9,
-      backgroundColor: theme.canvas,
-      borderWidth: 1,
-      borderColor: theme.line,
+      width: 35,
+      height: 35,
+      borderRadius: 10,
+      backgroundColor: theme.surfaceSoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -946,44 +955,75 @@ const makeStyles = (theme: MoneyThemeColors) =>
     toolDivider: {
       width: 1,
       height: 20,
-      backgroundColor: theme.line,
+      backgroundColor: theme.divider,
       marginHorizontal: 2,
     },
     toolChip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 5,
-      height: 34,
-      paddingHorizontal: 11,
-      borderRadius: 9,
-      backgroundColor: theme.canvas,
-      borderWidth: 1,
-      borderColor: theme.line,
+      backgroundColor: theme.surfaceSoft,
+      borderRadius: Radii.sm,
+      paddingHorizontal: 10,
+      height: 35,
     },
     toolChipText: {
-      color: theme.ink,
-      fontSize: 12,
+      color: theme.textPrimary,
+      fontSize: 12.5,
       fontWeight: '700',
     },
     swatchBtn: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
+      width: 26,
+      height: 26,
+      borderRadius: 13,
       borderWidth: 1.5,
-      borderColor: theme.line,
+      borderColor: theme.divider,
     },
     swatchBtnActive: {
-      borderColor: theme.ink,
       borderWidth: 2.5,
+      transform: [{ scale: 1.1 }],
+    },
+
+    /* Missing / Modal */
+    missingWrap: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 24,
+      gap: 12,
+    },
+    missingTitle: {
+      color: theme.textPrimary,
+      fontSize: 20,
+      fontWeight: '800',
+    },
+    missingBody: {
+      color: theme.textSecondary,
+      fontSize: 14,
+      textAlign: 'center',
+      maxWidth: 280,
+    },
+    missingBtn: {
+      marginTop: 4,
+      backgroundColor: theme.notes,
+      borderRadius: Radii.md,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+    },
+    missingBtnText: {
+      color: theme.onPrimary,
+      fontSize: 14,
+      fontWeight: '800',
     },
     modalHeader: {
       flexDirection: 'row',
-      alignItems: 'center',
       justifyContent: 'space-between',
+      alignItems: 'center',
+      marginTop: 4,
     },
     modalTitle: {
-      color: theme.ink,
-      fontSize: 17,
+      color: theme.textPrimary,
+      fontSize: 18,
       fontWeight: '800',
     },
     modalList: {
@@ -993,55 +1033,30 @@ const makeStyles = (theme: MoneyThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      paddingHorizontal: 14,
-      paddingVertical: 13,
-      borderRadius: 12,
-      backgroundColor: theme.canvas,
-      borderWidth: 1,
-      borderColor: theme.line,
+      backgroundColor: theme.surfaceSoft,
+      borderRadius: Radii.md,
+      paddingHorizontal: 13,
+      paddingVertical: 12,
+    },
+    modalRowDanger: {
+      backgroundColor: theme.errorSoft,
+    },
+    modalIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     modalRowText: {
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 15,
       fontWeight: '700',
     },
-    modalRowDanger: {
-      backgroundColor: theme.dangerSoft,
-      borderColor: theme.danger,
-    },
     modalRowDangerText: {
-      color: theme.danger,
-    },
-    missingWrap: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: 24,
-      gap: 10,
-    },
-    missingTitle: {
-      color: theme.ink,
-      fontSize: 19,
-      fontWeight: '800',
-    },
-    missingBody: {
-      color: theme.muted,
-      fontSize: 14,
-      textAlign: 'center',
-    },
-    missingBtn: {
-      backgroundColor: theme.pine,
-      borderRadius: 12,
-      paddingHorizontal: 18,
-      paddingVertical: 10,
-      marginTop: 6,
-    },
-    missingBtnText: {
-      color: theme.surface,
-      fontWeight: '700',
-      fontSize: 14,
+      color: theme.error,
     },
     pressed: {
-      opacity: 0.85,
+      opacity: 0.78,
     },
   });

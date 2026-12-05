@@ -1,5 +1,10 @@
 import { CurrencyPickerModal } from '@/components/currency-picker-modal';
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import {
+  getCardElevation,
+  MoneyThemeColors,
+  Radii,
+  useMoneyTheme,
+} from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
 import {
   getCurrencyOption,
@@ -12,7 +17,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -43,7 +47,7 @@ export default function WelcomeScreen() {
   const reduceMotion = useReducedMotion();
   const isFirstRender = useRef(true);
 
-  // Staggered entrance values
+  // Calm staggered entrance values (no bouncing)
   const brandEntrance = useSharedValue(reduceMotion ? 1 : 0);
   const heroEntrance = useSharedValue(reduceMotion ? 1 : 0);
   const cardEntrance = useSharedValue(reduceMotion ? 1 : 0);
@@ -53,7 +57,6 @@ export default function WelcomeScreen() {
   const dockEntrance = useSharedValue(reduceMotion ? 1 : 0);
   const progressFill = useSharedValue(reduceMotion ? 0.75 : 0);
 
-  // Calm continuous ambient motion
   const orbBreath = useSharedValue(0);
   const orbCounter = useSharedValue(0);
   const cardFloat = useSharedValue(0);
@@ -77,14 +80,14 @@ export default function WelcomeScreen() {
 
     const calmEase = Easing.bezier(0.22, 1, 0.36, 1);
 
-    brandEntrance.value = withTiming(1, { duration: 520, easing: calmEase });
-    heroEntrance.value = withDelay(90, withTiming(1, { duration: 600, easing: calmEase }));
-    cardEntrance.value = withDelay(180, withTiming(1, { duration: 680, easing: calmEase }));
-    rowOneEntrance.value = withDelay(320, withTiming(1, { duration: 500, easing: calmEase }));
-    rowTwoEntrance.value = withDelay(420, withTiming(1, { duration: 500, easing: calmEase }));
-    currencyEntrance.value = withDelay(300, withTiming(1, { duration: 560, easing: calmEase }));
-    dockEntrance.value = withDelay(400, withTiming(1, { duration: 600, easing: calmEase }));
-    progressFill.value = withDelay(360, withTiming(0.75, { duration: 900, easing: calmEase }));
+    brandEntrance.value = withTiming(1, { duration: 480, easing: calmEase });
+    heroEntrance.value = withDelay(80, withTiming(1, { duration: 560, easing: calmEase }));
+    cardEntrance.value = withDelay(160, withTiming(1, { duration: 640, easing: calmEase }));
+    rowOneEntrance.value = withDelay(280, withTiming(1, { duration: 460, easing: calmEase }));
+    rowTwoEntrance.value = withDelay(360, withTiming(1, { duration: 460, easing: calmEase }));
+    currencyEntrance.value = withDelay(260, withTiming(1, { duration: 520, easing: calmEase }));
+    dockEntrance.value = withDelay(360, withTiming(1, { duration: 560, easing: calmEase }));
+    progressFill.value = withDelay(320, withTiming(0.75, { duration: 850, easing: calmEase }));
 
     orbBreath.value = withRepeat(
       withSequence(
@@ -105,7 +108,7 @@ export default function WelcomeScreen() {
     );
 
     cardFloat.value = withDelay(
-      700,
+      650,
       withRepeat(
         withSequence(
           withTiming(1, { duration: 3200, easing: Easing.inOut(Easing.sin) }),
@@ -161,17 +164,17 @@ export default function WelcomeScreen() {
 
   const orbTopStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateY: interpolate(orbBreath.value, [0, 1], [-12, 16]) },
-      { translateX: interpolate(orbBreath.value, [0, 1], [8, -10]) },
-      { scale: interpolate(orbBreath.value, [0, 1], [0.96, 1.06]) },
+      { translateY: interpolate(orbBreath.value, [0, 1], [-10, 14]) },
+      { translateX: interpolate(orbBreath.value, [0, 1], [6, -8]) },
+      { scale: interpolate(orbBreath.value, [0, 1], [0.96, 1.05]) },
     ],
   }));
 
   const orbBottomStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateY: interpolate(orbCounter.value, [0, 1], [14, -14]) },
-      { translateX: interpolate(orbCounter.value, [0, 1], [-10, 10]) },
-      { scale: interpolate(orbCounter.value, [0, 1], [1.04, 0.95]) },
+      { translateY: interpolate(orbCounter.value, [0, 1], [12, -12]) },
+      { translateX: interpolate(orbCounter.value, [0, 1], [-8, 8]) },
+      { scale: interpolate(orbCounter.value, [0, 1], [1.04, 0.96]) },
     ],
   }));
 
@@ -180,24 +183,20 @@ export default function WelcomeScreen() {
     transform: [{ translateY: interpolate(brandEntrance.value, [0, 1], [10, 0]) }],
   }));
 
-  const markLineOneStyle = useAnimatedStyle(() => ({
-    transform: [{ scaleX: interpolate(brandEntrance.value, [0, 1], [0.35, 1]) }],
-  }));
-
-  const markLineTwoStyle = useAnimatedStyle(() => ({
-    transform: [{ scaleX: interpolate(brandEntrance.value, [0, 1], [0.25, 1]) }],
-  }));
-
   const heroStyle = useAnimatedStyle(() => ({
     opacity: heroEntrance.value,
-    transform: [{ translateY: interpolate(heroEntrance.value, [0, 1], [18, 0]) }],
+    transform: [{ translateY: interpolate(heroEntrance.value, [0, 1], [16, 0]) }],
   }));
 
   const cardStyle = useAnimatedStyle(() => ({
     opacity: cardEntrance.value,
     transform: [
-      { translateY: interpolate(cardEntrance.value, [0, 1], [22, 0]) + interpolate(cardFloat.value, [0, 1], [0, -4]) },
-      { scale: interpolate(cardEntrance.value, [0, 1], [0.965, 1]) * cardPulse.value },
+      {
+        translateY:
+          interpolate(cardEntrance.value, [0, 1], [20, 0]) +
+          interpolate(cardFloat.value, [0, 1], [0, -4]),
+      },
+      { scale: interpolate(cardEntrance.value, [0, 1], [0.968, 1]) * cardPulse.value },
     ],
   }));
 
@@ -222,12 +221,12 @@ export default function WelcomeScreen() {
 
   const currencyStyle = useAnimatedStyle(() => ({
     opacity: currencyEntrance.value,
-    transform: [{ translateY: interpolate(currencyEntrance.value, [0, 1], [14, 0]) }],
+    transform: [{ translateY: interpolate(currencyEntrance.value, [0, 1], [12, 0]) }],
   }));
 
   const dockStyle = useAnimatedStyle(() => ({
     opacity: dockEntrance.value,
-    transform: [{ translateY: interpolate(dockEntrance.value, [0, 1], [18, 0]) }],
+    transform: [{ translateY: interpolate(dockEntrance.value, [0, 1], [16, 0]) }],
   }));
 
   const guestButtonAnimStyle = useAnimatedStyle(() => ({
@@ -268,8 +267,8 @@ export default function WelcomeScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      {/* Ambient Calm Background Auras */}
-      <View style={styles.ambientLayer} pointerEvents="none">
+      {/* Ambient Colorful Background Auras */}
+      <View style={[StyleSheet.absoluteFill, styles.ambientLayer]} pointerEvents="none">
         <Animated.View style={[styles.ambientOrbTop, orbTopStyle]} />
         <Animated.View style={[styles.ambientOrbBottom, orbBottomStyle]} />
       </View>
@@ -279,24 +278,28 @@ export default function WelcomeScreen() {
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-        {/* Minimal Brand */}
+        {/* Brand Header */}
         <Animated.View style={[styles.brandRow, brandStyle]}>
           <View style={styles.brandMark}>
-            <Animated.View style={[styles.markLineLong, markLineOneStyle]} />
-            <Animated.View style={[styles.markLineShort, markLineTwoStyle]} />
-            <Animated.View style={[styles.markLineLong, markLineOneStyle]} />
+            <Feather name="layers" size={16} color={theme.onHero} />
           </View>
-          <Text style={styles.brandName}>CHIT NOTE</Text>
+          <Text style={styles.brandName}>MONEYTRACKER</Text>
+          <View style={styles.brandTag}>
+            <Text style={styles.brandTagText}>LEDGER + NOTES</Text>
+          </View>
         </Animated.View>
 
-        {/* Focused Hero + Single Visual Preview */}
+        {/* Hero & Interactive Gradient Ledger Preview */}
         <View style={styles.centerBlock}>
           <Animated.View style={[styles.hero, heroStyle]}>
-            <Text style={styles.title}>Know where{'\n'}your money goes.</Text>
+            <Text style={styles.title}>
+              Clarity for every{'\n'}
+              <Text style={styles.titleAccent}>payment & note.</Text>
+            </Text>
             <Text style={styles.subtitle}>
               {currency.code === 'INR'
-                ? 'Break any budget into clear items and pay directly via UPI.'
-                : 'Break any budget into clear items and stay on top of every payment.'}
+                ? 'Organize bills, split budgets, pay directly via UPI, and capture rich notes.'
+                : 'Organize bills, track budgets, stay on top of payments, and capture rich notes.'}
             </Text>
           </Animated.View>
 
@@ -306,7 +309,9 @@ export default function WelcomeScreen() {
                 <Text style={styles.previewEyebrow}>MONTHLY BILLS</Text>
                 <Text style={styles.previewTotal}>{formatCurrency(2400000, currency.code)}</Text>
               </View>
-              <Text style={styles.previewProgressText}>75% paid</Text>
+              <View style={styles.previewPctPill}>
+                <Text style={styles.previewProgressText}>75% paid</Text>
+              </View>
             </View>
 
             <View style={styles.previewProgressTrack}>
@@ -317,7 +322,7 @@ export default function WelcomeScreen() {
               <Animated.View style={[styles.previewItem, rowOneStyle]}>
                 <View style={styles.previewItemLeft}>
                   <View style={[styles.previewStatusDot, styles.previewDotPaid]} />
-                  <Text style={[styles.previewItemTitle, styles.previewItemDone]}>House Rent</Text>
+                  <Text style={styles.previewItemTitle}>House Rent</Text>
                 </View>
                 <View style={styles.previewItemRight}>
                   <Text style={styles.previewItemAmount}>
@@ -421,7 +426,9 @@ export default function WelcomeScreen() {
                   name="chevron-down"
                   size={13}
                   color={
-                    !QUICK_CURRENCY_CODES.includes(currency.code) ? theme.surface : theme.muted
+                    !QUICK_CURRENCY_CODES.includes(currency.code)
+                      ? theme.onPrimary
+                      : theme.textSecondary
                   }
                 />
               </Pressable>
@@ -429,7 +436,7 @@ export default function WelcomeScreen() {
           </Animated.View>
         </View>
 
-        {/* Clean Action Dock */}
+        {/* Action Dock */}
         <Animated.View style={[styles.actionSection, dockStyle]}>
           <Animated.View style={guestButtonAnimStyle}>
             <Pressable
@@ -457,11 +464,11 @@ export default function WelcomeScreen() {
               accessibilityRole="button"
             >
               {busyAction === 'guest' ? (
-                <ActivityIndicator size="small" color={theme.surface} />
+                <ActivityIndicator size="small" color={theme.onHero} />
               ) : (
                 <View style={styles.buttonInner}>
                   <Text style={styles.primaryButtonText}>Continue as guest</Text>
-                  <Feather name="arrow-right" size={18} color={theme.sand} />
+                  <Feather name="arrow-right" size={18} color={theme.heroPositive} />
                 </View>
               )}
             </Pressable>
@@ -493,18 +500,20 @@ export default function WelcomeScreen() {
               accessibilityRole="button"
             >
               {busyAction === 'google' ? (
-                <ActivityIndicator size="small" color={theme.pine} />
+                <ActivityIndicator size="small" color={theme.primary} />
               ) : (
                 <View style={styles.buttonInner}>
-                  <Text style={styles.googleMark}>G</Text>
+                  <View style={styles.googleBadge}>
+                    <Text style={styles.googleMark}>G</Text>
+                  </View>
                   <Text style={styles.secondaryButtonText}>Continue with Google</Text>
-                  <Feather name="chevron-right" size={18} color={theme.muted} />
+                  <Feather name="chevron-right" size={18} color={theme.textSecondary} />
                 </View>
               )}
             </Pressable>
           </Animated.View>
 
-          <Text style={styles.footerNote}>Saved on this device · Sync anytime</Text>
+          <Text style={styles.footerNote}>Private on this device · Sync safely anytime</Text>
         </Animated.View>
       </ScrollView>
 
@@ -522,168 +531,164 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: theme.canvas,
+      backgroundColor: theme.background,
     },
     ambientLayer: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
       overflow: 'hidden',
     },
     ambientOrbTop: {
       position: 'absolute',
       top: -90,
-      right: -70,
+      right: -80,
       width: 280,
       height: 280,
       borderRadius: 140,
-      backgroundColor: theme.sand,
-      opacity: 0.14,
+      backgroundColor: theme.primarySoft,
+      opacity: theme.mode === 'dark' ? 0.45 : 0.85,
     },
     ambientOrbBottom: {
       position: 'absolute',
-      bottom: -110,
+      bottom: -80,
       left: -80,
-      width: 300,
-      height: 300,
-      borderRadius: 150,
-      backgroundColor: theme.pine,
-      opacity: 0.08,
+      width: 240,
+      height: 240,
+      borderRadius: 120,
+      backgroundColor: theme.notesSoft,
+      opacity: theme.mode === 'dark' ? 0.38 : 0.75,
     },
     page: {
       flexGrow: 1,
       justifyContent: 'space-between',
-      paddingHorizontal: 24,
-      paddingTop: 22,
-      paddingBottom: 28,
-      gap: 28,
+      paddingHorizontal: 20,
+      paddingTop: 14,
+      paddingBottom: 24,
+      gap: 20,
     },
 
     /* Brand */
     brandRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
+      gap: 9,
     },
     brandMark: {
-      width: 34,
-      height: 34,
+      width: 32,
+      height: 32,
       borderRadius: 10,
-      backgroundColor: theme.pine,
+      backgroundColor: theme.gradients.heroFinanceFallback,
+      experimental_backgroundImage: theme.gradients.heroFinance,
+      alignItems: 'center',
       justifyContent: 'center',
-      alignItems: 'flex-start',
-      paddingHorizontal: 8,
-      gap: 3,
-    },
-    markLineLong: {
-      width: 17,
-      height: 2,
-      borderRadius: 1,
-      backgroundColor: theme.sand,
-    },
-    markLineShort: {
-      width: 11,
-      height: 2,
-      borderRadius: 1,
-      backgroundColor: theme.sand,
     },
     brandName: {
-      color: theme.ink,
-      fontSize: 12,
+      color: theme.textPrimary,
+      fontSize: 13,
       fontWeight: '800',
-      letterSpacing: 1,
+      letterSpacing: 1.2,
+    },
+    brandTag: {
+      marginLeft: 'auto',
+      backgroundColor: theme.notesSoft,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 9,
+      paddingVertical: 3.5,
+    },
+    brandTagText: {
+      color: theme.notes,
+      fontSize: 9.5,
+      fontWeight: '800',
+      letterSpacing: 0.7,
     },
 
-    /* Center Hero + Preview */
     centerBlock: {
-      gap: 26,
+      gap: 18,
     },
     hero: {
-      gap: 12,
+      gap: 8,
     },
     title: {
-      color: theme.ink,
-      fontFamily: 'serif',
-      fontSize: 38,
-      fontWeight: '600',
-      lineHeight: 44,
-      letterSpacing: -0.5,
+      color: theme.textPrimary,
+      fontSize: 33,
+      fontWeight: '800',
+      lineHeight: 39,
+      letterSpacing: -0.9,
+    },
+    titleAccent: {
+      color: theme.primaryText,
     },
     subtitle: {
-      color: theme.muted,
-      fontSize: 15,
-      lineHeight: 22,
-      maxWidth: 320,
+      color: theme.textSecondary,
+      fontSize: 14.5,
+      lineHeight: 21,
+      maxWidth: 330,
     },
 
-    /* Visual Preview Card */
+    /* Gradient Preview Card */
     previewCard: {
-      backgroundColor: theme.pine,
-      borderRadius: 20,
+      backgroundColor: theme.gradients.heroAuthFallback,
+      experimental_backgroundImage: theme.gradients.heroAuth,
+      borderRadius: Radii.hero,
       padding: 18,
-      gap: 12,
-      ...Platform.select({
-        ios: {
-          shadowColor: theme.pine,
-          shadowOffset: { width: 0, height: 10 },
-          shadowOpacity: 0.22,
-          shadowRadius: 16,
-        },
-        android: {
-          elevation: 5,
-        },
-      }),
+      gap: 13,
+      ...getCardElevation(theme, 'hero'),
     },
     previewHeader: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      alignItems: 'baseline',
-      gap: 12,
+      alignItems: 'flex-start',
     },
     previewEyebrow: {
-      color: theme.surface,
-      opacity: 0.72,
+      color: theme.onHeroMuted,
       fontSize: 10,
-      fontWeight: '700',
+      fontWeight: '800',
       letterSpacing: 0.9,
     },
     previewTotal: {
-      color: theme.surface,
-      fontSize: 28,
+      color: theme.onHero,
+      fontSize: 27,
       fontWeight: '800',
-      letterSpacing: -0.6,
+      fontVariant: ['tabular-nums'],
+      letterSpacing: -0.7,
       marginTop: 2,
     },
+    previewPctPill: {
+      backgroundColor: 'rgba(16, 185, 129, 0.25)',
+      borderRadius: Radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
     previewProgressText: {
-      color: theme.sand,
-      fontSize: 12,
-      fontWeight: '700',
+      color: theme.heroPositive,
+      fontSize: 11.5,
+      fontWeight: '800',
     },
     previewProgressTrack: {
-      height: 5,
-      borderRadius: 3,
-      backgroundColor: 'rgba(255,255,255,0.2)',
+      height: 7,
+      borderRadius: 4,
+      backgroundColor: 'rgba(255, 255, 255, 0.2)',
       overflow: 'hidden',
     },
     previewProgressFill: {
       height: '100%',
-      borderRadius: 3,
-      backgroundColor: theme.sand,
+      backgroundColor: theme.heroPositive,
+      borderRadius: 4,
     },
     previewRows: {
-      backgroundColor: theme.surface,
-      borderRadius: 14,
-      paddingHorizontal: 14,
-      paddingVertical: 4,
+      backgroundColor: 'rgba(255, 255, 255, 0.11)',
+      borderRadius: Radii.lg,
+      paddingHorizontal: 13,
+      paddingVertical: 6,
     },
     previewItem: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingVertical: 11,
+      paddingVertical: 9,
       gap: 8,
+    },
+    previewDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: 'rgba(255, 255, 255, 0.16)',
     },
     previewItemLeft: {
       flexDirection: 'row',
@@ -692,37 +697,33 @@ const makeStyles = (theme: MoneyThemeColors) =>
       flex: 1,
     },
     previewStatusDot: {
-      width: 7,
-      height: 7,
+      width: 8,
+      height: 8,
       borderRadius: 4,
     },
+    previewDotPaid: {
+      backgroundColor: theme.heroPositive,
+    },
+    previewDotPending: {
+      backgroundColor: theme.heroWarning,
+    },
     pendingDotWrap: {
-      width: 7,
-      height: 7,
-      justifyContent: 'center',
+      width: 14,
+      height: 14,
       alignItems: 'center',
+      justifyContent: 'center',
     },
     pendingHalo: {
       position: 'absolute',
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-      backgroundColor: theme.pending,
-    },
-    previewDotPaid: {
-      backgroundColor: theme.paid,
-    },
-    previewDotPending: {
-      backgroundColor: theme.pending,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: theme.heroWarning,
     },
     previewItemTitle: {
-      color: theme.ink,
+      color: theme.onHero,
       fontSize: 14,
       fontWeight: '700',
-    },
-    previewItemDone: {
-      color: theme.muted,
-      textDecorationLine: 'line-through',
     },
     previewItemRight: {
       flexDirection: 'row',
@@ -730,117 +731,52 @@ const makeStyles = (theme: MoneyThemeColors) =>
       gap: 8,
     },
     previewItemAmount: {
-      color: theme.ink,
-      fontSize: 14,
-      fontWeight: '800',
+      color: theme.onHero,
+      fontSize: 13.5,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
     },
     paidChip: {
-      backgroundColor: theme.paidSoft,
-      borderRadius: 8,
-      paddingHorizontal: 7,
-      paddingVertical: 3,
+      backgroundColor: 'rgba(16, 185, 129, 0.28)',
+      borderRadius: Radii.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 2.5,
     },
     paidChipText: {
-      color: theme.paid,
-      fontSize: 10,
+      color: theme.heroPositive,
+      fontSize: 9.5,
       fontWeight: '800',
-      letterSpacing: 0.4,
+      letterSpacing: 0.6,
     },
     upiChip: {
-      backgroundColor: theme.pendingSoft,
-      borderRadius: 8,
-      paddingHorizontal: 8,
+      backgroundColor: theme.onHero,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 9,
       paddingVertical: 3,
     },
     upiChipText: {
-      color: theme.pending,
+      color: theme.gradients.heroFinanceFallback,
       fontSize: 10,
       fontWeight: '800',
     },
-    previewDivider: {
-      height: 1,
-      backgroundColor: theme.line,
-    },
 
-    /* Actions */
-    actionSection: {
-      gap: 10,
-    },
-    primaryButton: {
-      minHeight: 54,
-      borderRadius: 14,
-      backgroundColor: theme.pine,
-      justifyContent: 'center',
-      paddingHorizontal: 18,
-    },
-    primaryButtonPressed: {
-      backgroundColor: theme.pinePressed,
-      transform: [{ scale: 0.99 }],
-    },
-    secondaryButton: {
-      minHeight: 50,
-      borderRadius: 14,
-      backgroundColor: theme.surface,
-      borderWidth: 1,
-      borderColor: theme.line,
-      justifyContent: 'center',
-      paddingHorizontal: 18,
-    },
-    secondaryButtonPressed: {
-      backgroundColor: theme.surfaceSoft,
-      transform: [{ scale: 0.99 }],
-    },
-    buttonInner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    primaryButtonText: {
-      color: theme.surface,
-      fontSize: 15,
-      fontWeight: '700',
-    },
-    googleMark: {
-      color: theme.pine,
-      fontSize: 17,
-      fontWeight: '800',
-      width: 18,
-      textAlign: 'center',
-    },
-    secondaryButtonText: {
-      color: theme.ink,
-      fontSize: 15,
-      fontWeight: '700',
-    },
-    buttonDisabled: {
-      opacity: 0.6,
-    },
-    footerNote: {
-      color: theme.muted,
-      fontSize: 12,
-      fontWeight: '500',
-      textAlign: 'center',
-      marginTop: 4,
-    },
-
-    /* Currency Selector */
+    /* Currency */
     currencySection: {
-      gap: 10,
+      gap: 8,
     },
     currencyHeader: {
       flexDirection: 'row',
-      alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 2,
+      alignItems: 'center',
     },
     currencyLabel: {
-      color: theme.muted,
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 0.9,
+      color: theme.textSecondary,
+      fontSize: 10.5,
+      fontWeight: '800',
+      letterSpacing: 0.85,
     },
     currencySelectedName: {
-      color: theme.ink,
+      color: theme.primaryText,
       fontSize: 12,
       fontWeight: '700',
     },
@@ -852,32 +788,106 @@ const makeStyles = (theme: MoneyThemeColors) =>
     currencyChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 12,
+      gap: 4,
       backgroundColor: theme.surface,
+      borderRadius: Radii.pill,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
+      paddingHorizontal: 12,
+      paddingVertical: 7.5,
     },
     currencyChipActive: {
-      backgroundColor: theme.pine,
-      borderColor: theme.pine,
+      backgroundColor: theme.primary,
+      borderColor: theme.primary,
     },
     currencyChipPressed: {
-      opacity: 0.85,
+      opacity: 0.82,
     },
     currencyChipSymbol: {
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 13,
       fontWeight: '800',
     },
     currencyChipCode: {
-      color: theme.muted,
+      color: theme.textSecondary,
       fontSize: 12,
       fontWeight: '700',
     },
     currencyChipTextActive: {
-      color: theme.surface,
+      color: theme.onPrimary,
+    },
+
+    /* Actions */
+    actionSection: {
+      gap: 10,
+    },
+    primaryButton: {
+      minHeight: 54,
+      borderRadius: Radii.lg,
+      backgroundColor: theme.gradients.heroFinanceFallback,
+      experimental_backgroundImage: theme.gradients.heroFinance,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 18,
+      ...getCardElevation(theme, 'hero'),
+    },
+    primaryButtonPressed: {
+      opacity: 0.9,
+    },
+    primaryButtonText: {
+      color: theme.onHero,
+      fontSize: 15.5,
+      fontWeight: '800',
+    },
+    secondaryButton: {
+      minHeight: 52,
+      borderRadius: Radii.lg,
+      backgroundColor: theme.surface,
+      borderWidth: 1,
+      borderColor: theme.divider,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 18,
+      ...getCardElevation(theme, 'subtle'),
+    },
+    secondaryButtonPressed: {
+      backgroundColor: theme.surfaceSoft,
+    },
+    googleBadge: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: theme.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    googleMark: {
+      color: theme.primaryText,
+      fontSize: 13,
+      fontWeight: '900',
+    },
+    secondaryButtonText: {
+      flex: 1,
+      textAlign: 'center',
+      color: theme.textPrimary,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    buttonInner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      width: '100%',
+      gap: 10,
+    },
+    buttonDisabled: {
+      opacity: 0.6,
+    },
+    footerNote: {
+      color: theme.textTertiary,
+      fontSize: 11.5,
+      textAlign: 'center',
+      fontWeight: '600',
+      marginTop: 2,
     },
   });

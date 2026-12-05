@@ -1,5 +1,4 @@
-import { useMoneyTheme } from '@/constants/money-theme';
-import { getMoneyTheme } from '@/constants/money-theme';
+import { getMoneyTheme, useMoneyTheme } from '@/constants/money-theme';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
