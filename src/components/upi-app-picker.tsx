@@ -1,5 +1,5 @@
 import { AnimatedModal } from '@/components/animated-modal';
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import { MoneyThemeColors, Radii, useMoneyTheme } from '@/constants/money-theme';
 import { UpiApp } from '@/lib/upi';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
@@ -29,9 +29,14 @@ export function UpiAppPicker({
   return (
     <AnimatedModal visible={visible} onClose={onClose} maxHeight="72%">
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Pay with UPI</Text>
-          <Text style={styles.subtitle}>Choose an app to complete payment</Text>
+        <View style={styles.titleRow}>
+          <View style={styles.headerBadge}>
+            <Feather name="zap" size={16} color={theme.primaryText} />
+          </View>
+          <View>
+            <Text style={styles.title}>Pay with UPI</Text>
+            <Text style={styles.subtitle}>Choose a UPI app to complete payment</Text>
+          </View>
         </View>
         <Pressable
           style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
@@ -40,13 +45,13 @@ export function UpiAppPicker({
           accessibilityRole="button"
           accessibilityLabel="Close UPI app picker"
         >
-          <Feather name="x" size={16} color={theme.muted} />
+          <Feather name="x" size={16} color={theme.textSecondary} />
         </Pressable>
       </View>
 
       {loading ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator color={theme.pine} />
+          <ActivityIndicator color={theme.primary} />
           <Text style={styles.loadingText}>Finding installed UPI apps…</Text>
         </View>
       ) : (
@@ -60,14 +65,21 @@ export function UpiAppPicker({
                 accessibilityRole="button"
               >
                 {app.icon ? (
-                  <Image source={{ uri: app.icon }} style={styles.appIcon} contentFit="contain" />
+                  <View style={styles.iconFrame}>
+                    <Image source={{ uri: app.icon }} style={styles.appIcon} contentFit="contain" />
+                  </View>
                 ) : (
-                  <View style={[styles.appIcon, styles.appIconFallback]}>
+                  <View style={styles.appIconFallback}>
                     <Text style={styles.appIconFallbackText}>{app.name.slice(0, 1)}</Text>
                   </View>
                 )}
-                <Text style={styles.appName}>{app.name}</Text>
-                <Feather name="chevron-right" size={18} color={theme.muted} />
+                <View style={styles.appMeta}>
+                  <Text style={styles.appName}>{app.name}</Text>
+                  <Text style={styles.appHint}>Instant UPI transfer</Text>
+                </View>
+                <View style={styles.arrowPill}>
+                  <Feather name="arrow-up-right" size={15} color={theme.primaryText} />
+                </View>
               </Pressable>
             ))}
 
@@ -76,13 +88,18 @@ export function UpiAppPicker({
               onPress={onSelectGeneric}
               accessibilityRole="button"
             >
-              <View style={[styles.appIcon, styles.appIconFallback]}>
-                <Text style={styles.appIconFallbackText}>₹</Text>
+              <View style={[styles.appIconFallback, styles.genericIconFallback]}>
+                <Text style={styles.genericIconText}>₹</Text>
               </View>
-              <Text style={styles.appName}>
-                {apps.length > 0 ? 'Other UPI app' : 'Open UPI app chooser'}
-              </Text>
-              <Feather name="chevron-right" size={18} color={theme.muted} />
+              <View style={styles.appMeta}>
+                <Text style={styles.appName}>
+                  {apps.length > 0 ? 'Other UPI app' : 'Open UPI app chooser'}
+                </Text>
+                <Text style={styles.appHint}>System UPI chooser</Text>
+              </View>
+              <View style={styles.arrowPill}>
+                <Feather name="chevron-right" size={16} color={theme.textSecondary} />
+              </View>
             </Pressable>
           </View>
         </ScrollView>
@@ -95,25 +112,40 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     header: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
+      alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
+      marginTop: 4,
+    },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      flex: 1,
+    },
+    headerBadge: {
+      width: 38,
+      height: 38,
+      borderRadius: Radii.sm,
+      backgroundColor: theme.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     title: {
-      fontSize: 20,
+      fontSize: 19,
       fontWeight: '800',
-      color: theme.ink,
-      letterSpacing: -0.4,
+      color: theme.textPrimary,
+      letterSpacing: -0.3,
     },
     subtitle: {
-      color: theme.muted,
-      fontSize: 12,
-      marginTop: 2,
+      color: theme.textSecondary,
+      fontSize: 12.5,
+      marginTop: 1,
     },
     closeButton: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
       backgroundColor: theme.surfaceSoft,
       alignItems: 'center',
       justifyContent: 'center',
@@ -122,56 +154,91 @@ const makeStyles = (theme: MoneyThemeColors) =>
       opacity: 0.78,
     },
     loadingWrap: {
-      paddingVertical: 28,
+      paddingVertical: 32,
       alignItems: 'center',
       gap: 10,
     },
     loadingText: {
-      color: theme.muted,
-      fontSize: 13,
+      color: theme.textSecondary,
+      fontSize: 13.5,
       fontWeight: '500',
     },
     listScroll: {
       flexGrow: 0,
     },
     list: {
-      gap: 6,
+      gap: 10,
     },
     appRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      paddingVertical: 10,
-      paddingHorizontal: 10,
-      borderRadius: 14,
-      backgroundColor: theme.canvas,
+      backgroundColor: theme.surfaceSoft,
+      borderRadius: Radii.lg,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
     },
     appRowPressed: {
-      backgroundColor: theme.surfaceSoft,
+      opacity: 0.84,
+      backgroundColor: theme.primarySoft,
+    },
+    iconFrame: {
+      width: 40,
+      height: 40,
+      borderRadius: Radii.sm,
+      backgroundColor: theme.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 4,
     },
     appIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
+      width: 30,
+      height: 30,
+      borderRadius: 8,
     },
     appIconFallback: {
-      backgroundColor: theme.surfaceSoft,
-      borderWidth: 1,
-      borderColor: theme.line,
+      width: 40,
+      height: 40,
+      borderRadius: Radii.sm,
+      backgroundColor: theme.primary,
       alignItems: 'center',
       justifyContent: 'center',
     },
+    genericIconFallback: {
+      backgroundColor: theme.infoSoft,
+    },
     appIconFallbackText: {
-      color: theme.pine,
+      color: theme.onPrimary,
+      fontSize: 16,
       fontWeight: '800',
-      fontSize: 15,
+    },
+    genericIconText: {
+      color: theme.info,
+      fontSize: 17,
+      fontWeight: '800',
+    },
+    appMeta: {
+      flex: 1,
+      gap: 2,
     },
     appName: {
-      flex: 1,
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 15,
       fontWeight: '700',
+    },
+    appHint: {
+      color: theme.textTertiary,
+      fontSize: 11.5,
+      fontWeight: '500',
+    },
+    arrowPill: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: theme.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
   });

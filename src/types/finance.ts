@@ -56,7 +56,7 @@ export interface SavedUpiContact {
   hasCustomLabel: boolean;
 }
 
-export type TextNoteColor = 'default' | 'pine' | 'sand' | 'clay';
+export type TextNoteColor = 'default' | 'pine' | 'sand' | 'clay' | 'lavender' | 'sky';
 export type TextNoteSortOption = 'updated' | 'created' | 'title' | 'words';
 export type TextNoteFilter = 'all' | 'pinned' | 'archived';
 

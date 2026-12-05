@@ -1,20 +1,21 @@
-
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import { AnimatedProgressBar } from '@/components/animated-progress-bar';
+import {
+  getCardElevation,
+  MoneyThemeColors,
+  Radii,
+  useMoneyTheme,
+} from '@/constants/money-theme';
 import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getNoteSummary } from '@/lib/finance';
 import { MoneyEntry, MoneyNote } from '@/types/finance';
 import Feather from '@expo/vector-icons/Feather';
 import { useMemo } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 interface NoteCardProps {
   note: MoneyNote;
   entries: MoneyEntry[];
+  accentIndex?: number;
   onPress: () => void;
   onEdit: () => void;
   onClone: () => void;
@@ -24,9 +25,35 @@ interface NoteCardProps {
   selectionMode: boolean;
 }
 
+function resolveCardAccent(
+  theme: MoneyThemeColors,
+  noteId: string,
+  accentIndex?: number,
+): { color: string; softBg: string } {
+  const palette = [
+    { color: theme.primary, softBg: theme.primarySoft },
+    { color: theme.info, softBg: theme.infoSoft },
+    { color: theme.notes, softBg: theme.notesSoft },
+    { color: theme.savings, softBg: theme.savingsSoft },
+    { color: theme.expenseBright, softBg: theme.expenseSoft },
+    { color: theme.incomeBright, softBg: theme.incomeSoft },
+  ];
+
+  if (typeof accentIndex === 'number') {
+    return palette[Math.abs(accentIndex) % palette.length];
+  }
+
+  let hash = 0;
+  for (let i = 0; i < noteId.length; i += 1) {
+    hash = (hash * 31 + noteId.charCodeAt(i)) >>> 0;
+  }
+  return palette[hash % palette.length];
+}
+
 export function NoteCard({
   note,
   entries,
+  accentIndex,
   onPress,
   onEdit,
   onClone,
@@ -40,14 +67,13 @@ export function NoteCard({
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
   const summary = getNoteSummary(note, entries);
+  const paidPercent = Math.min(Math.max(Number(summary.paidPercent) || 0, 0), 100);
+  const isCompleted = summary.entryCount > 0 && paidPercent >= 100;
 
-  const paidPercent = Math.min(
-    Math.max(Number(summary.paidPercent) || 0, 0),
-    100,
-  );
-
-  const isCompleted =
-    summary.entryCount > 0 && paidPercent >= 100;
+  const baseAccent = resolveCardAccent(theme, note.id, accentIndex);
+  const accentColor = isCompleted ? theme.incomeBright : baseAccent.color;
+  const iconBg = isCompleted ? theme.incomeSoft : baseAccent.softBg;
+  const iconColor = isCompleted ? theme.income : baseAccent.color;
 
   return (
     <Pressable
@@ -58,456 +84,430 @@ export function NoteCard({
       style={({ pressed }) => [
         styles.card,
         selected && styles.selectedCard,
-        isCompleted && styles.completedCard,
+        isCompleted && !selected && styles.completedCard,
         pressed && styles.cardPressed,
       ]}
     >
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <View style={styles.titleWrap}>
-          <View style={styles.noteIcon}>
-            <Feather
-              name="file-text"
-              size={19}
-              color={theme.pine}
-            />
-          </View>
+      {/* Left semantic accent bar */}
+      <View style={[styles.accentStripe, { backgroundColor: accentColor }]} />
 
-          <View style={styles.titleContent}>
-            <Text style={styles.title} numberOfLines={1}>
-              {note.title}
-            </Text>
-
-            <Text style={styles.meta}>
-              {summary.entryCount}{' '}
-              {summary.entryCount === 1 ? 'entry' : 'entries'}
-            </Text>
-          </View>
-        </View>
-
-        {selectionMode ? (
-          <View
-            style={[
-              styles.selectionIndicator,
-              selected && styles.selectionIndicatorSelected,
-            ]}
-          >
-            {selected && (
+      <View style={styles.inner}>
+        {/* Header */}
+        <View style={styles.headerRow}>
+          <View style={styles.titleWrap}>
+            <View style={[styles.noteIcon, { backgroundColor: iconBg }]}>
               <Feather
-                name="check"
-                size={14}
-                color={theme.surface}
+                name={isCompleted ? 'check-circle' : 'layers'}
+                size={18}
+                color={iconColor}
               />
-            )}
-          </View>
-        ) : (
-          <View style={styles.miniActions}>
-            <Pressable
-              style={styles.actionButton}
-              onPress={(event) => {
-                event.stopPropagation();
-                onEdit();
-              }}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Edit note"
-            >
-              <Feather
-                name="edit-2"
-                size={16}
-                color={theme.muted}
-              />
-            </Pressable>
+            </View>
 
-            <Pressable
-              style={styles.actionButton}
-              onPress={(event) => {
-                event.stopPropagation();
-                onClone();
-              }}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Duplicate note"
-            >
-              <Feather
-                name="copy"
-                size={16}
-                color={theme.muted}
-              />
-            </Pressable>
-
-            <Pressable
-              style={styles.deleteActionButton}
-              onPress={(event) => {
-                event.stopPropagation();
-                onDelete();
-              }}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Delete note"
-            >
-              <Feather
-                name="trash-2"
-                size={16}
-                color={theme.danger}
-              />
-            </Pressable>
-          </View>
-        )}
-      </View>
-
-      {/* Financial summary */}
-      <View style={styles.totalSection}>
-        <Text style={styles.totalLabel}>
-          {summary.budgetPaise !== undefined ? 'PLANNED AMOUNT' : 'TOTAL AMOUNT'}
-        </Text>
-
-        <Text
-          style={styles.total}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-        >
-          {formatCurrency(summary.totalPaise, currency.code)}
-        </Text>
-
-        {summary.budgetPaise !== undefined && summary.unallocatedPaise !== undefined && (
-          <View style={styles.budgetRow}>
-            <Text style={styles.budgetInText}>
-              In: {formatCurrency(summary.budgetPaise, currency.code)}
-            </Text>
-            <View
-              style={[
-                styles.budgetBadge,
-                summary.unallocatedPaise < 0 && styles.budgetBadgeOver,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.budgetBadgeText,
-                  summary.unallocatedPaise < 0 && styles.budgetBadgeTextOver,
-                ]}
-              >
-                {summary.unallocatedPaise < 0
-                  ? `Over by ${formatCurrency(Math.abs(summary.unallocatedPaise), currency.code)}`
-                  : `${formatCurrency(summary.unallocatedPaise, currency.code)} left`}
+            <View style={styles.titleContent}>
+              <Text style={styles.title} numberOfLines={1}>
+                {note.title}
               </Text>
+              <View style={styles.metaRow}>
+                <Text style={styles.meta}>
+                  {summary.entryCount} {summary.entryCount === 1 ? 'item' : 'items'}
+                </Text>
+                {isCompleted && (
+                  <View style={styles.completedPill}>
+                    <Feather name="check" size={10} color={theme.income} />
+                    <Text style={styles.completedPillText}>Settled</Text>
+                  </View>
+                )}
+              </View>
             </View>
           </View>
-        )}
-      </View>
 
-      {/* Paid and Pending */}
-      <View style={styles.paymentRow}>
-        <View style={styles.paymentItem}>
-          <View style={styles.paymentLabelRow}>
-            <View style={styles.paidDot} />
-            <Text style={styles.label}>Paid</Text>
+          {selectionMode ? (
+            <View
+              style={[
+                styles.selectionIndicator,
+                selected && styles.selectionIndicatorSelected,
+              ]}
+            >
+              {selected && <Feather name="check" size={14} color={theme.onPrimary} />}
+            </View>
+          ) : (
+            <View style={styles.miniActions}>
+              <Pressable
+                style={({ pressed }) => [styles.actionButton, pressed && styles.actionPressed]}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onEdit();
+                }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Edit note"
+              >
+                <Feather name="edit-2" size={14} color={theme.textSecondary} />
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [styles.actionButton, pressed && styles.actionPressed]}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onClone();
+                }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Duplicate note"
+              >
+                <Feather name="copy" size={14} color={theme.textSecondary} />
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [styles.deleteActionButton, pressed && styles.actionPressed]}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onDelete();
+                }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Delete note"
+              >
+                <Feather name="trash-2" size={14} color={theme.error} />
+              </Pressable>
+            </View>
+          )}
+        </View>
+
+        {/* Financial Summary */}
+        <View style={styles.totalSection}>
+          <Text style={styles.totalLabel}>
+            {summary.budgetPaise !== undefined ? 'PLANNED OUT' : 'TOTAL TRACKED'}
+          </Text>
+
+          <Text style={styles.total} numberOfLines={1} adjustsFontSizeToFit>
+            {formatCurrency(summary.totalPaise, currency.code)}
+          </Text>
+
+          {summary.budgetPaise !== undefined && summary.unallocatedPaise !== undefined && (
+            <View style={styles.budgetRow}>
+              <View style={styles.budgetInChip}>
+                <Feather name="arrow-down-left" size={11} color={theme.info} />
+                <Text style={styles.budgetInText}>
+                  In: {formatCurrency(summary.budgetPaise, currency.code)}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.budgetBadge,
+                  summary.unallocatedPaise < 0 && styles.budgetBadgeOver,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.budgetBadgeText,
+                    summary.unallocatedPaise < 0 && styles.budgetBadgeTextOver,
+                  ]}
+                >
+                  {summary.unallocatedPaise < 0
+                    ? `Over by ${formatCurrency(Math.abs(summary.unallocatedPaise), currency.code)}`
+                    : `${formatCurrency(summary.unallocatedPaise, currency.code)} left`}
+                </Text>
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* Colorful Paid vs Pending Metric Tiles */}
+        <View style={styles.paymentRow}>
+          <View style={[styles.paymentTile, styles.paidTile]}>
+            <View style={styles.paymentLabelRow}>
+              <View style={[styles.dot, { backgroundColor: theme.incomeBright }]} />
+              <Text style={styles.paidLabel}>PAID</Text>
+            </View>
+            <Text style={styles.paidValue} numberOfLines={1}>
+              {formatCurrency(summary.paidPaise, currency.code)}
+            </Text>
           </View>
 
-          <Text style={styles.value}>
-            {formatCurrency(summary.paidPaise, currency.code)}
-          </Text>
+          <View style={[styles.paymentTile, styles.pendingTile]}>
+            <View style={styles.paymentLabelRow}>
+              <View style={[styles.dot, { backgroundColor: theme.warning }]} />
+              <Text style={styles.pendingLabel}>PENDING</Text>
+            </View>
+            <Text style={styles.pendingValue} numberOfLines={1}>
+              {formatCurrency(summary.pendingPaise, currency.code)}
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.paymentDivider} />
-
-        <View style={styles.paymentItem}>
-          <View style={styles.paymentLabelRow}>
-            <View style={styles.pendingDot} />
-            <Text style={styles.label}>Pending</Text>
+        {/* Progress Bar */}
+        <View style={styles.progressSection}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressTitle}>Settlement progress</Text>
+            <Text style={[styles.completion, { color: iconColor }]}>
+              {Math.round(paidPercent)}%
+            </Text>
           </View>
 
-          <Text style={styles.value}>
-            {formatCurrency(summary.pendingPaise, currency.code)}
-          </Text>
-        </View>
-      </View>
-
-      {/* Progress */}
-      <View style={styles.progressSection}>
-        <View style={styles.progressHeader}>
-          <Text style={styles.progressTitle}>
-            Payment progress
-          </Text>
-
-          <Text style={styles.completion}>
-            {Math.round(paidPercent)}%
-          </Text>
-        </View>
-
-        <View style={styles.progressTrack}>
-          <View
-            style={[
-              styles.progressBar,
-              { width: `${paidPercent}%` },
-            ]}
+          <AnimatedProgressBar
+            percent={paidPercent}
+            fillColor={isCompleted ? theme.incomeBright : accentColor}
+            height={7}
           />
         </View>
       </View>
-
-      {/* Completed badge */}
-      {isCompleted && (
-        <View style={styles.completedBadge}>
-          <Feather
-            name="check-circle"
-            size={13}
-            color={theme.paid}
-          />
-          <Text style={styles.completedBadgeText}>
-            Fully paid
-          </Text>
-        </View>
-      )}
     </Pressable>
   );
 }
 
 const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
-    // Card
     card: {
+      flexDirection: 'row',
       backgroundColor: theme.surface,
-      borderRadius: 20,
+      borderRadius: Radii.xl,
       borderWidth: 1,
-      borderColor: theme.line,
-      padding: 16,
+      borderColor: theme.divider,
+      overflow: 'hidden',
       marginBottom: 14,
+      ...getCardElevation(theme, 'card'),
     },
     cardPressed: {
       opacity: 0.92,
+      transform: [{ scale: 0.992 }],
     },
     selectedCard: {
-      borderColor: theme.pine,
+      borderColor: theme.primary,
       borderWidth: 1.5,
-      backgroundColor: theme.surfaceSoft,
+      backgroundColor: theme.primarySoft,
     },
     completedCard: {
-      borderColor: theme.paid,
+      borderColor: theme.incomeSoft,
+    },
+    accentStripe: {
+      width: 4.5,
+    },
+    inner: {
+      flex: 1,
+      padding: 16,
+      gap: 14,
     },
 
-    // Header
     headerRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginBottom: 17,
       gap: 8,
     },
     titleWrap: {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
+      gap: 11,
       minWidth: 0,
     },
     noteIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 13,
-      backgroundColor: theme.surfaceSoft,
+      width: 42,
+      height: 42,
+      borderRadius: Radii.md,
       alignItems: 'center',
       justifyContent: 'center',
     },
     titleContent: {
       flex: 1,
       minWidth: 0,
+      gap: 3,
     },
     title: {
-      fontSize: 15,
-      fontWeight: '700',
-      color: theme.ink,
-      letterSpacing: -0.3,
+      fontSize: 16.5,
+      fontWeight: '800',
+      color: theme.textPrimary,
+      letterSpacing: -0.25,
+    },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
     },
     meta: {
-      fontSize: 11,
-      color: theme.muted,
-      marginTop: 3,
+      color: theme.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    completedPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      backgroundColor: theme.incomeSoft,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: Radii.pill,
+    },
+    completedPillText: {
+      color: theme.income,
+      fontSize: 10.5,
+      fontWeight: '700',
     },
 
-    // Actions
     miniActions: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
     },
     actionButton: {
-      width: 33,
-      height: 33,
-      borderRadius: 11,
+      width: 32,
+      height: 32,
+      borderRadius: 10,
       backgroundColor: theme.surfaceSoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
     deleteActionButton: {
-      width: 33,
-      height: 33,
-      borderRadius: 11,
-      backgroundColor: theme.dangerSoft,
+      width: 32,
+      height: 32,
+      borderRadius: 10,
+      backgroundColor: theme.errorSoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
-
-    // Selection
+    actionPressed: {
+      opacity: 0.72,
+    },
     selectionIndicator: {
-      width: 23,
-      height: 23,
+      width: 24,
+      height: 24,
       borderRadius: 12,
       borderWidth: 1.5,
-      borderColor: theme.muted,
+      borderColor: theme.textTertiary,
       alignItems: 'center',
       justifyContent: 'center',
     },
     selectionIndicatorSelected: {
-      backgroundColor: theme.pine,
-      borderColor: theme.pine,
+      borderColor: theme.primary,
+      backgroundColor: theme.primary,
     },
 
-    // Total
     totalSection: {
-      marginBottom: 17,
+      gap: 4,
     },
     totalLabel: {
-      fontSize: 9,
+      color: theme.textTertiary,
+      fontSize: 10.5,
       fontWeight: '700',
-      letterSpacing: 1.1,
-      color: theme.muted,
-      marginBottom: 4,
+      letterSpacing: 0.85,
     },
     total: {
+      color: theme.textPrimary,
       fontSize: 29,
-      fontWeight: '700',
-      color: theme.ink,
-      letterSpacing: -1,
+      fontWeight: '800',
+      letterSpacing: -0.8,
       fontVariant: ['tabular-nums'],
     },
     budgetRow: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
-      justifyContent: 'space-between',
       gap: 8,
-      marginTop: 8,
-      paddingTop: 8,
-      borderTopWidth: 1,
-      borderTopColor: theme.line,
+      marginTop: 4,
+    },
+    budgetInChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: theme.infoSoft,
+      paddingHorizontal: 8,
+      paddingVertical: 3.5,
+      borderRadius: Radii.pill,
     },
     budgetInText: {
-      color: theme.muted,
-      fontSize: 12,
-      fontWeight: '600',
+      color: theme.info,
+      fontSize: 11.5,
+      fontWeight: '700',
       fontVariant: ['tabular-nums'],
     },
     budgetBadge: {
-      backgroundColor: theme.surfaceSoft,
-      borderRadius: 10,
+      backgroundColor: theme.incomeSoft,
+      borderRadius: Radii.pill,
       paddingHorizontal: 9,
-      paddingVertical: 3,
+      paddingVertical: 3.5,
     },
     budgetBadgeOver: {
-      backgroundColor: theme.dangerSoft,
+      backgroundColor: theme.expenseSoft,
     },
     budgetBadgeText: {
-      color: theme.pine,
-      fontSize: 11,
+      color: theme.income,
+      fontSize: 11.5,
       fontWeight: '700',
       fontVariant: ['tabular-nums'],
     },
     budgetBadgeTextOver: {
-      color: theme.danger,
+      color: theme.expense,
     },
 
-    // Payment details
     paymentRow: {
       flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 18,
+      gap: 10,
     },
-    paymentItem: {
+    paymentTile: {
       flex: 1,
-      gap: 6,
+      borderRadius: Radii.md,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      gap: 3,
+    },
+    paidTile: {
+      backgroundColor: theme.incomeSoft,
+    },
+    pendingTile: {
+      backgroundColor: theme.warningSoft,
     },
     paymentLabelRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 7,
+      gap: 5,
     },
-    paidDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: theme.paid,
+    dot: {
+      width: 6.5,
+      height: 6.5,
+      borderRadius: 3.5,
     },
-    pendingDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: theme.clay,
+    paidLabel: {
+      color: theme.income,
+      fontSize: 10,
+      fontWeight: '800',
+      letterSpacing: 0.7,
     },
-    label: {
-      color: theme.muted,
-      fontSize: 12,
-      fontWeight: '500',
+    pendingLabel: {
+      color: theme.warning,
+      fontSize: 10,
+      fontWeight: '800',
+      letterSpacing: 0.7,
     },
-    value: {
-      color: theme.ink,
-      fontWeight: '700',
-      fontSize: 14,
+    paidValue: {
+      color: theme.textPrimary,
+      fontSize: 15,
+      fontWeight: '800',
       fontVariant: ['tabular-nums'],
     },
-    paymentDivider: {
-      width: 1,
-      height: 36,
-      backgroundColor: theme.line,
-      marginHorizontal: 12,
+    pendingValue: {
+      color: theme.textPrimary,
+      fontSize: 15,
+      fontWeight: '800',
+      fontVariant: ['tabular-nums'],
     },
 
-    // Progress
     progressSection: {
-      gap: 8,
+      gap: 6,
     },
     progressHeader: {
       flexDirection: 'row',
-      alignItems: 'center',
       justifyContent: 'space-between',
+      alignItems: 'center',
     },
     progressTitle: {
-      fontSize: 11,
-      fontWeight: '500',
-      color: theme.muted,
+      color: theme.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
     },
     completion: {
-      fontSize: 12,
-      fontWeight: '700',
-      color: theme.pine,
+      fontSize: 12.5,
+      fontWeight: '800',
       fontVariant: ['tabular-nums'],
-    },
-    progressTrack: {
-      height: 7,
-      backgroundColor: theme.surfaceSoft,
-      borderRadius: 99,
-      overflow: 'hidden',
-    },
-    progressBar: {
-      height: '100%',
-      backgroundColor: theme.paid,
-      borderRadius: 99,
-    },
-
-    // Completed
-    completedBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      gap: 5,
-      marginTop: 13,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      backgroundColor: theme.paidSoft,
-      borderRadius: 20,
-    },
-    completedBadgeText: {
-      color: theme.paid,
-      fontSize: 10,
-      fontWeight: '700',
-      letterSpacing: 0.2,
     },
   });

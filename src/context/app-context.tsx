@@ -346,7 +346,13 @@ function mapSupabaseEntry(entry: SupabaseEntry): MoneyEntry {
 function mapSupabaseTextNote(note: SupabaseTextNote): TextNote {
   const color = note.color_key;
   const colorKey: TextNoteColor =
-    color === 'pine' || color === 'sand' || color === 'clay' ? color : 'default';
+    color === 'pine' ||
+    color === 'sand' ||
+    color === 'clay' ||
+    color === 'lavender' ||
+    color === 'sky'
+      ? color
+      : 'default';
   return {
     id: note.id,
     userId: note.user_id,

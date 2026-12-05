@@ -35,9 +35,9 @@
         {
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76,
-          "backgroundColor": "#edf1e9",
+          "backgroundColor": "#F4F6FC",
           "dark": {
-            "backgroundColor": "#101a15"
+            "backgroundColor": "#0B101D"
           }
         }
       ],

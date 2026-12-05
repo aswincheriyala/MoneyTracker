@@ -1,5 +1,5 @@
 import { AnimatedModal } from '@/components/animated-modal';
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import { MoneyThemeColors, Radii, useMoneyTheme } from '@/constants/money-theme';
 import { CURRENCY_OPTIONS, CurrencyCode, CurrencyOption } from '@/lib/currency-preference';
 import Feather from '@expo/vector-icons/Feather';
 import { useMemo, useState } from 'react';
@@ -47,9 +47,14 @@ export function CurrencyPickerModal({
   return (
     <AnimatedModal visible={visible} onClose={handleClose} maxHeight="78%">
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Choose currency</Text>
-          <Text style={styles.subtitle}>Used for displaying and entering amounts</Text>
+        <View style={styles.headerLeft}>
+          <View style={styles.headerBadge}>
+            <Feather name="globe" size={16} color={theme.info} />
+          </View>
+          <View style={styles.headerCopy}>
+            <Text style={styles.title}>Choose currency</Text>
+            <Text style={styles.subtitle}>Used for displaying & entering amounts</Text>
+          </View>
         </View>
         <Pressable
           onPress={handleClose}
@@ -58,24 +63,24 @@ export function CurrencyPickerModal({
           accessibilityRole="button"
           accessibilityLabel="Close currency picker"
         >
-          <Feather name="x" size={18} color={theme.muted} />
+          <Feather name="x" size={16} color={theme.textSecondary} />
         </Pressable>
       </View>
 
       <View style={styles.searchBox}>
-        <Feather name="search" size={16} color={theme.muted} />
+        <Feather name="search" size={16} color={theme.textTertiary} />
         <TextInput
           value={query}
           onChangeText={setQuery}
           placeholder="Search USD, Euro, Rupee, £..."
-          placeholderTextColor={theme.quiet}
+          placeholderTextColor={theme.textTertiary}
           style={styles.searchInput}
           autoCapitalize="none"
           autoCorrect={false}
         />
         {query.length > 0 && (
           <Pressable onPress={() => setQuery('')} hitSlop={6}>
-            <Feather name="x" size={15} color={theme.muted} />
+            <Feather name="x" size={15} color={theme.textSecondary} />
           </Pressable>
         )}
       </View>
@@ -111,12 +116,14 @@ export function CurrencyPickerModal({
 
                 <View style={styles.optionMeta}>
                   <Text style={styles.optionName}>{option.name}</Text>
-                  <Text style={styles.optionCode}>{option.code}</Text>
+                  <Text style={[styles.optionCode, isSelected && styles.optionCodeSelected]}>
+                    {option.code}
+                  </Text>
                 </View>
 
                 {isSelected && (
                   <View style={styles.checkBadge}>
-                    <Feather name="check" size={14} color={theme.surface} />
+                    <Feather name="check" size={14} color={theme.onPrimary} />
                   </View>
                 )}
               </Pressable>
@@ -132,20 +139,38 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     header: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
+      alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
+      marginTop: 4,
+    },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      flex: 1,
+    },
+    headerBadge: {
+      width: 38,
+      height: 38,
+      borderRadius: Radii.sm,
+      backgroundColor: theme.infoSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerCopy: {
+      flex: 1,
     },
     title: {
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 18,
       fontWeight: '800',
       letterSpacing: -0.3,
     },
     subtitle: {
-      color: theme.muted,
-      fontSize: 13,
-      marginTop: 2,
+      color: theme.textSecondary,
+      fontSize: 12.5,
+      marginTop: 1,
     },
     closeButton: {
       width: 32,
@@ -158,93 +183,94 @@ const makeStyles = (theme: MoneyThemeColors) =>
     searchBox: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
-      backgroundColor: theme.canvas,
-      borderRadius: 12,
+      gap: 9,
+      backgroundColor: theme.inputBg,
+      borderRadius: Radii.md,
       borderWidth: 1,
-      borderColor: theme.line,
-      paddingHorizontal: 12,
-      height: 44,
+      borderColor: theme.inputBorder,
+      paddingHorizontal: 13,
+      paddingVertical: 10,
     },
     searchInput: {
       flex: 1,
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 14,
-      fontWeight: '500',
+      paddingVertical: 0,
     },
     list: {
-      maxHeight: 340,
+      flexGrow: 0,
     },
     listContent: {
       gap: 8,
-      paddingBottom: 6,
+      paddingBottom: 4,
     },
     optionRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
       paddingHorizontal: 12,
-      paddingVertical: 10,
-      borderRadius: 12,
+      paddingVertical: 11,
+      borderRadius: Radii.lg,
+      backgroundColor: theme.surfaceSoft,
       borderWidth: 1,
-      borderColor: theme.line,
-      backgroundColor: theme.canvas,
+      borderColor: 'transparent',
     },
     optionRowSelected: {
-      borderColor: theme.pine,
-      backgroundColor: theme.surfaceSoft,
+      borderColor: theme.primary,
+      backgroundColor: theme.primarySoft,
     },
     optionRowPressed: {
-      opacity: 0.85,
+      opacity: 0.84,
     },
     symbolBadge: {
-      minWidth: 44,
-      height: 36,
+      minWidth: 40,
+      height: 40,
       paddingHorizontal: 8,
-      borderRadius: 10,
+      borderRadius: Radii.sm,
       backgroundColor: theme.surface,
-      borderWidth: 1,
-      borderColor: theme.line,
       alignItems: 'center',
       justifyContent: 'center',
     },
     symbolBadgeSelected: {
-      backgroundColor: theme.pine,
-      borderColor: theme.pine,
+      backgroundColor: theme.primary,
     },
     symbolText: {
-      color: theme.ink,
-      fontSize: 14,
+      color: theme.textPrimary,
+      fontSize: 15,
       fontWeight: '800',
     },
     symbolTextSelected: {
-      color: theme.surface,
+      color: theme.onPrimary,
     },
     optionMeta: {
       flex: 1,
+      gap: 2,
     },
     optionName: {
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 15,
       fontWeight: '700',
     },
     optionCode: {
-      color: theme.muted,
+      color: theme.textSecondary,
       fontSize: 12,
       fontWeight: '600',
+    },
+    optionCodeSelected: {
+      color: theme.primaryText,
     },
     checkBadge: {
       width: 24,
       height: 24,
       borderRadius: 12,
-      backgroundColor: theme.pine,
+      backgroundColor: theme.primary,
       alignItems: 'center',
       justifyContent: 'center',
     },
     emptyText: {
-      color: theme.muted,
+      color: theme.textSecondary,
       fontSize: 14,
       textAlign: 'center',
-      paddingVertical: 24,
+      paddingVertical: 28,
     },
   });

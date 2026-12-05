@@ -17,20 +17,26 @@ export default function AppLayout() {
 
   const headerOptions = {
     headerBackButtonDisplayMode: 'minimal' as const,
-    headerStyle: { backgroundColor: theme.canvas },
-    headerTintColor: theme.ink,
-    headerTitleStyle: { fontFamily: 'serif' },
+    headerStyle: { backgroundColor: theme.background },
+    headerTintColor: theme.textPrimary,
+    headerTitleStyle: { fontWeight: '700' as const, fontSize: 18, color: theme.textPrimary },
     headerShadowVisible: false,
   };
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.canvas } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: theme.background },
+        animation: 'slide_from_right',
+      }}
+    >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen
         name="notes/[id]"
         options={{
           headerShown: true,
-          title: 'Note',
+          title: 'Ledger',
           ...headerOptions,
         }}
       />
@@ -45,13 +51,14 @@ export default function AppLayout() {
         options={{
           headerShown: false,
           presentation: 'modal',
+          animation: 'slide_from_bottom',
         }}
       />
       <Stack.Screen
         name="profile"
         options={{
           headerShown: true,
-          title: 'Profile',
+          title: 'Profile & Settings',
           ...headerOptions,
         }}
       />
@@ -59,7 +66,7 @@ export default function AppLayout() {
         name="payment-confirm"
         options={{
           headerShown: true,
-          title: 'Confirm payment',
+          title: 'Confirm Payment',
           ...headerOptions,
         }}
       />

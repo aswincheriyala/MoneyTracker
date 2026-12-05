@@ -1,11 +1,16 @@
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import {
+  getCardElevation,
+  MoneyThemeColors,
+  Radii,
+  useMoneyTheme,
+} from '@/constants/money-theme';
 import {
   extractNotePreview,
   formatRelativeNoteTime,
   getDisplayNoteTitle,
   normalizeTag,
 } from '@/lib/text-notes';
-import { TextNote, TextNoteColor } from '@/types/finance';
+import { TextNote } from '@/types/finance';
 import Feather from '@expo/vector-icons/Feather';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -21,19 +26,6 @@ interface TextNoteCardProps {
   selectionMode: boolean;
 }
 
-function getTintAccent(colorKey: TextNoteColor | undefined, theme: MoneyThemeColors): string | null {
-  switch (colorKey) {
-    case 'pine':
-      return theme.pine;
-    case 'sand':
-      return theme.sand;
-    case 'clay':
-      return theme.clay;
-    default:
-      return null;
-  }
-}
-
 export function TextNoteCard({
   note,
   onPress,
@@ -47,10 +39,10 @@ export function TextNoteCard({
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
+  const tint = theme.noteTints[note.colorKey ?? 'default'] ?? theme.noteTints.default;
   const title = getDisplayNoteTitle(note);
   const preview = extractNotePreview(note.content, 130);
   const timeLabel = formatRelativeNoteTime(note.updatedAt);
-  const accentColor = getTintAccent(note.colorKey, theme);
   const visibleTags = note.tags.slice(0, 3);
   const extraTagCount = Math.max(0, note.tags.length - visibleTags.length);
 
@@ -62,18 +54,19 @@ export function TextNoteCard({
       onLongPress={onLongPress}
       style={({ pressed }) => [
         styles.card,
+        { backgroundColor: tint.background, borderColor: tint.border },
         selected && styles.selectedCard,
         pressed && styles.cardPressed,
       ]}
     >
-      {accentColor && <View style={[styles.accentStrip, { backgroundColor: accentColor }]} />}
+      <View style={[styles.accentStrip, { backgroundColor: tint.accent }]} />
 
       <View style={styles.body}>
         <View style={styles.headerRow}>
           <View style={styles.titleBlock}>
             {note.isPinned && (
               <View style={styles.pinBadge}>
-                <Feather name="bookmark" size={11} color={theme.pine} />
+                <Feather name="bookmark" size={11} color={theme.warning} />
               </View>
             )}
             <Text style={styles.title} numberOfLines={1}>
@@ -88,12 +81,12 @@ export function TextNoteCard({
                 selected && styles.selectionIndicatorSelected,
               ]}
             >
-              {selected && <Feather name="check" size={13} color={theme.surface} />}
+              {selected && <Feather name="check" size={13} color={theme.onPrimary} />}
             </View>
           ) : (
             <View style={styles.quickActions}>
               <Pressable
-                style={[styles.actionBtn, note.isPinned && styles.actionBtnActive]}
+                style={[styles.actionBtn, note.isPinned && styles.actionBtnPinned]}
                 onPress={(e) => {
                   e.stopPropagation();
                   onTogglePin();
@@ -104,8 +97,8 @@ export function TextNoteCard({
               >
                 <Feather
                   name="bookmark"
-                  size={14}
-                  color={note.isPinned ? theme.surface : theme.muted}
+                  size={13.5}
+                  color={note.isPinned ? theme.onPrimary : theme.textSecondary}
                 />
               </Pressable>
 
@@ -119,7 +112,7 @@ export function TextNoteCard({
                 accessibilityRole="button"
                 accessibilityLabel="Duplicate note"
               >
-                <Feather name="copy" size={14} color={theme.muted} />
+                <Feather name="copy" size={13.5} color={theme.textSecondary} />
               </Pressable>
 
               <Pressable
@@ -132,7 +125,7 @@ export function TextNoteCard({
                 accessibilityRole="button"
                 accessibilityLabel="Delete note"
               >
-                <Feather name="trash-2" size={14} color={theme.danger} />
+                <Feather name="trash-2" size={13.5} color={theme.error} />
               </Pressable>
             </View>
           )}
@@ -143,19 +136,21 @@ export function TextNoteCard({
             {preview}
           </Text>
         ) : (
-          <Text style={styles.emptyPreview}>No additional text yet</Text>
+          <Text style={styles.emptyPreview}>Tap to start writing…</Text>
         )}
 
         {visibleTags.length > 0 && (
           <View style={styles.tagsRow}>
             {visibleTags.map((tag) => (
-              <View key={tag} style={styles.tagChip}>
-                <Text style={styles.tagText}>#{normalizeTag(tag)}</Text>
+              <View key={tag} style={[styles.tagChip, { backgroundColor: tint.badgeBg }]}>
+                <Text style={[styles.tagText, { color: tint.badgeText }]}>
+                  #{normalizeTag(tag)}
+                </Text>
               </View>
             ))}
             {extraTagCount > 0 && (
-              <View style={styles.tagChip}>
-                <Text style={styles.tagText}>+{extraTagCount}</Text>
+              <View style={[styles.tagChip, { backgroundColor: tint.badgeBg }]}>
+                <Text style={[styles.tagText, { color: tint.badgeText }]}>+{extraTagCount}</Text>
               </View>
             )}
           </View>
@@ -167,6 +162,12 @@ export function TextNoteCard({
           <Text style={styles.metaText}>
             {note.wordCount} {note.wordCount === 1 ? 'word' : 'words'}
           </Text>
+          {note.isPinned && (
+            <>
+              <Text style={styles.metaDot}>·</Text>
+              <Text style={styles.pinnedLabel}>Pinned</Text>
+            </>
+          )}
           {note.isArchived && (
             <>
               <Text style={styles.metaDot}>·</Text>
@@ -183,20 +184,20 @@ const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     card: {
       flexDirection: 'row',
-      backgroundColor: theme.surface,
-      borderRadius: 18,
+      borderRadius: Radii.xl,
       borderWidth: 1,
-      borderColor: theme.line,
       overflow: 'hidden',
       marginBottom: 12,
+      ...getCardElevation(theme, 'subtle'),
     },
     selectedCard: {
-      borderColor: theme.pine,
+      borderColor: theme.notes,
       borderWidth: 1.5,
-      backgroundColor: theme.surfaceSoft,
+      backgroundColor: theme.notesSoft,
     },
     cardPressed: {
       opacity: 0.92,
+      transform: [{ scale: 0.992 }],
     },
     accentStrip: {
       width: 5,
@@ -220,19 +221,19 @@ const makeStyles = (theme: MoneyThemeColors) =>
       minWidth: 0,
     },
     pinBadge: {
-      width: 22,
-      height: 22,
-      borderRadius: 7,
-      backgroundColor: theme.surfaceSoft,
+      width: 24,
+      height: 24,
+      borderRadius: 8,
+      backgroundColor: theme.warningSoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
     title: {
       flex: 1,
-      color: theme.ink,
-      fontSize: 16,
-      fontWeight: '700',
-      letterSpacing: -0.2,
+      fontSize: 16.5,
+      fontWeight: '800',
+      color: theme.textPrimary,
+      letterSpacing: -0.25,
     },
     quickActions: {
       flexDirection: 'row',
@@ -247,37 +248,37 @@ const makeStyles = (theme: MoneyThemeColors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    actionBtnActive: {
-      backgroundColor: theme.pine,
+    actionBtnPinned: {
+      backgroundColor: theme.warning,
     },
     deleteBtn: {
       width: 30,
       height: 30,
       borderRadius: 9,
-      backgroundColor: theme.dangerSoft,
+      backgroundColor: theme.errorSoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
     selectionIndicator: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
       borderWidth: 1.5,
-      borderColor: theme.line,
+      borderColor: theme.textTertiary,
       alignItems: 'center',
       justifyContent: 'center',
     },
     selectionIndicatorSelected: {
-      backgroundColor: theme.pine,
-      borderColor: theme.pine,
+      borderColor: theme.notes,
+      backgroundColor: theme.notes,
     },
     preview: {
-      color: theme.muted,
-      fontSize: 14,
+      color: theme.textSecondary,
+      fontSize: 13.5,
       lineHeight: 20,
     },
     emptyPreview: {
-      color: theme.quiet,
+      color: theme.textTertiary,
       fontSize: 13,
       fontStyle: 'italic',
     },
@@ -288,34 +289,37 @@ const makeStyles = (theme: MoneyThemeColors) =>
       marginTop: 2,
     },
     tagChip: {
-      backgroundColor: theme.surfaceSoft,
-      borderRadius: 8,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 9,
+      paddingVertical: 3.5,
     },
     tagText: {
-      color: theme.ink,
       fontSize: 11,
-      fontWeight: '600',
+      fontWeight: '700',
     },
     footerRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      marginTop: 2,
+      paddingTop: 4,
     },
     metaText: {
-      color: theme.quiet,
-      fontSize: 11,
+      color: theme.textTertiary,
+      fontSize: 11.5,
       fontWeight: '600',
     },
     metaDot: {
-      color: theme.quiet,
+      color: theme.textTertiary,
       fontSize: 11,
     },
+    pinnedLabel: {
+      color: theme.warning,
+      fontSize: 11.5,
+      fontWeight: '700',
+    },
     archivedText: {
-      color: theme.clay,
-      fontSize: 11,
+      color: theme.notes,
+      fontSize: 11.5,
       fontWeight: '700',
     },
   });

@@ -1,9 +1,10 @@
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import { getCardElevation, MoneyThemeColors, Radii, useMoneyTheme } from '@/constants/money-theme';
 import { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -12,24 +13,26 @@ import Animated, {
 } from 'react-native-reanimated';
 
 export function SyncLoader({
-  message = 'Fetching your notes…',
-  subtitle = 'Syncing safely from your cloud backup',
+  message = 'Fetching your data…',
+  subtitle = 'Syncing safely from cloud backup',
 }: {
   message?: string;
   subtitle?: string;
 }) {
   const theme = useMoneyTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const reduceMotion = useReducedMotion();
 
   const shimmer = useSharedValue(0.45);
-  const pulseDot = useSharedValue(0.4);
+  const pulseDot = useSharedValue(0.5);
   const cardLift = useSharedValue(0);
 
   useEffect(() => {
+    if (reduceMotion) return;
     shimmer.value = withRepeat(
       withSequence(
-        withTiming(1, { duration: 750, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0.42, { duration: 750, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 760, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.45, { duration: 760, easing: Easing.inOut(Easing.ease) }),
       ),
       -1,
       false,
@@ -37,8 +40,8 @@ export function SyncLoader({
 
     pulseDot.value = withRepeat(
       withSequence(
-        withTiming(1, { duration: 500, easing: Easing.out(Easing.ease) }),
-        withTiming(0.35, { duration: 500, easing: Easing.in(Easing.ease) }),
+        withTiming(1, { duration: 520, easing: Easing.out(Easing.ease) }),
+        withTiming(0.4, { duration: 520, easing: Easing.in(Easing.ease) }),
       ),
       -1,
       false,
@@ -48,14 +51,14 @@ export function SyncLoader({
       120,
       withRepeat(
         withSequence(
-          withTiming(-2, { duration: 900, easing: Easing.inOut(Easing.ease) }),
-          withTiming(0, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+          withTiming(-2, { duration: 920, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0, { duration: 920, easing: Easing.inOut(Easing.ease) }),
         ),
         -1,
         false,
       ),
     );
-  }, [cardLift, pulseDot, shimmer]);
+  }, [cardLift, pulseDot, reduceMotion, shimmer]);
 
   const shimmerStyle = useAnimatedStyle(() => ({
     opacity: shimmer.value,
@@ -72,7 +75,6 @@ export function SyncLoader({
 
   return (
     <View style={styles.wrapper} accessibilityRole="progressbar" accessibilityLabel={message}>
-      {/* Branded Status Card */}
       <View style={styles.statusBanner}>
         <Animated.View style={[styles.brandBadge, badgeStyle]}>
           <View style={[styles.badgeBar, styles.badgeBarLong]} />
@@ -89,7 +91,6 @@ export function SyncLoader({
         </View>
       </View>
 
-      {/* Skeleton Note Previews matching NoteCard proportions */}
       {[1, 0.72].map((cardOpacity, index) => (
         <View key={index} style={[styles.skeletonCard, { opacity: cardOpacity }]}>
           <View style={styles.skeletonHeader}>
@@ -102,11 +103,9 @@ export function SyncLoader({
 
           <Animated.View style={[styles.bar, styles.barAmount, shimmerStyle]} />
 
-          <View style={styles.skeletonDivider} />
-
           <View style={styles.skeletonMetrics}>
-            <Animated.View style={[styles.bar, styles.barMetric, shimmerStyle]} />
-            <Animated.View style={[styles.bar, styles.barMetric, shimmerStyle]} />
+            <Animated.View style={[styles.metricBox, styles.metricBoxIncome, shimmerStyle]} />
+            <Animated.View style={[styles.metricBox, styles.metricBoxPending, shimmerStyle]} />
           </View>
 
           <Animated.View style={[styles.bar, styles.barProgress, shimmerStyle]} />
@@ -119,39 +118,42 @@ export function SyncLoader({
 const makeStyles = (theme: MoneyThemeColors) =>
   StyleSheet.create({
     wrapper: {
-      gap: 12,
+      gap: 14,
     },
     statusBanner: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 14,
       backgroundColor: theme.surface,
-      borderRadius: 18,
+      borderRadius: Radii.xl,
       borderWidth: 1,
-      borderColor: theme.line,
+      borderColor: theme.divider,
       paddingHorizontal: 16,
       paddingVertical: 15,
+      ...getCardElevation(theme, 'card'),
     },
     brandBadge: {
-      width: 42,
-      height: 42,
-      borderRadius: 12,
-      backgroundColor: theme.pine,
+      width: 44,
+      height: 44,
+      borderRadius: Radii.md,
+      backgroundColor: theme.gradients.heroFinanceFallback,
+      experimental_backgroundImage: theme.gradients.heroFinance,
       justifyContent: 'center',
       alignItems: 'flex-start',
       paddingHorizontal: 10,
-      gap: 4,
+      gap: 4.5,
     },
     badgeBar: {
       height: 2.5,
       borderRadius: 2,
-      backgroundColor: theme.sand,
+      backgroundColor: theme.onPrimary,
     },
     badgeBarLong: {
-      width: 21,
+      width: 22,
     },
     badgeBarShort: {
       width: 14,
+      backgroundColor: theme.savings,
     },
     statusCopy: {
       flex: 1,
@@ -160,30 +162,30 @@ const makeStyles = (theme: MoneyThemeColors) =>
     titleRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 7,
+      gap: 8,
     },
     liveDot: {
-      width: 7,
-      height: 7,
+      width: 8,
+      height: 8,
       borderRadius: 4,
-      backgroundColor: theme.clay,
+      backgroundColor: theme.incomeBright,
     },
     message: {
-      color: theme.ink,
+      color: theme.textPrimary,
       fontSize: 15,
       fontWeight: '700',
+      letterSpacing: -0.2,
     },
     subtitle: {
-      color: theme.muted,
-      fontSize: 12,
-      fontWeight: '500',
+      color: theme.textSecondary,
+      fontSize: 12.5,
     },
     skeletonCard: {
       backgroundColor: theme.surface,
-      borderRadius: 18,
+      borderRadius: Radii.xl,
       borderWidth: 1,
-      borderColor: theme.line,
-      padding: 18,
+      borderColor: theme.divider,
+      padding: 16,
       gap: 14,
     },
     skeletonHeader: {
@@ -192,48 +194,50 @@ const makeStyles = (theme: MoneyThemeColors) =>
       gap: 12,
     },
     skeletonIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 12,
-      backgroundColor: theme.surfaceSoft,
+      width: 42,
+      height: 42,
+      borderRadius: Radii.md,
+      backgroundColor: theme.primarySoft,
     },
     skeletonTitleCol: {
       flex: 1,
-      gap: 7,
+      gap: 6,
     },
     bar: {
-      borderRadius: 6,
+      borderRadius: 8,
       backgroundColor: theme.surfaceSoft,
     },
     barTitle: {
-      height: 14,
-      width: '58%',
+      width: '56%',
+      height: 15,
     },
     barMeta: {
-      height: 10,
-      width: '28%',
+      width: '32%',
+      height: 11,
     },
     barAmount: {
-      height: 26,
       width: '44%',
-      borderRadius: 8,
-    },
-    skeletonDivider: {
-      height: 1,
-      backgroundColor: theme.line,
+      height: 26,
+      borderRadius: 10,
     },
     skeletonMetrics: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: 16,
+      gap: 10,
     },
-    barMetric: {
-      height: 12,
+    metricBox: {
       flex: 1,
+      height: 52,
+      borderRadius: Radii.md,
+    },
+    metricBoxIncome: {
+      backgroundColor: theme.incomeSoft,
+    },
+    metricBoxPending: {
+      backgroundColor: theme.warningSoft,
     },
     barProgress: {
-      height: 6,
       width: '100%',
-      borderRadius: 3,
+      height: 7,
+      borderRadius: 4,
     },
   });

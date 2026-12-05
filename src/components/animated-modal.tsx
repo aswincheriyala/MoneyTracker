@@ -1,4 +1,4 @@
-import { MoneyThemeColors, useMoneyTheme } from '@/constants/money-theme';
+import { getCardElevation, MoneyThemeColors, Radii, useMoneyTheme } from '@/constants/money-theme';
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
@@ -38,7 +38,7 @@ export function AnimatedModal({ visible, onClose, children, maxHeight = '85%' }:
     if (visible) {
       progress.set(
         withTiming(1, {
-          duration: reduceMotion ? 140 : 300,
+          duration: reduceMotion ? 140 : 280,
           easing: SOFT_OPEN_EASING,
         }),
       );
@@ -48,7 +48,7 @@ export function AnimatedModal({ visible, onClose, children, maxHeight = '85%' }:
         withTiming(
           0,
           {
-            duration: reduceMotion ? 120 : 220,
+            duration: reduceMotion ? 120 : 210,
             easing: SOFT_CLOSE_EASING,
           },
           (finished) => {
@@ -117,8 +117,8 @@ export function AnimatedModal({ visible, onClose, children, maxHeight = '85%' }:
     return {
       opacity: interpolate(progress.value, [0, 0.35, 1], [0, 0.88, 1]),
       transform: [
-        { translateY: interpolate(progress.value, [0, 1], [22, 0]) },
-        { scale: interpolate(progress.value, [0, 1], [0.974, 1]) },
+        { translateY: interpolate(progress.value, [0, 1], [20, 0]) },
+        { scale: interpolate(progress.value, [0, 1], [0.975, 1]) },
       ],
     };
   });
@@ -135,6 +135,7 @@ export function AnimatedModal({ visible, onClose, children, maxHeight = '85%' }:
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Dismiss" />
         <Animated.View style={[styles.keyboardContainer, keyboardStyle]} pointerEvents="box-none">
           <Animated.View style={[styles.card, { maxHeight }, cardStyle]}>
+            <View style={styles.topAccent} />
             {children}
           </Animated.View>
         </Animated.View>
@@ -143,22 +144,34 @@ export function AnimatedModal({ visible, onClose, children, maxHeight = '85%' }:
   );
 }
 
-const makeStyles = (theme: MoneyThemeColors) => StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: theme.overlay,
-  },
-  keyboardContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 24,
-  },
-  card: {
-    backgroundColor: theme.surface,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: theme.line,
-    padding: 20,
-    gap: 14,
-  },
-});
+const makeStyles = (theme: MoneyThemeColors) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: theme.overlay,
+    },
+    keyboardContainer: {
+      flex: 1,
+      justifyContent: 'center',
+      padding: 20,
+    },
+    card: {
+      backgroundColor: theme.elevatedSurface,
+      borderRadius: Radii.hero,
+      borderWidth: 1,
+      borderColor: theme.divider,
+      padding: 20,
+      gap: 14,
+      overflow: 'hidden',
+      ...getCardElevation(theme, 'hero'),
+    },
+    topAccent: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 3.5,
+      backgroundColor: theme.primary,
+      experimental_backgroundImage: theme.gradients.heroFinance,
+    },
+  });

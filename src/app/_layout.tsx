@@ -1,6 +1,8 @@
+import { useMoneyTheme } from '@/constants/money-theme';
+import { getMoneyTheme } from '@/constants/money-theme';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { AppProvider, useAppData } from '@/context/app-context';
 import { loadCurrencyPreference } from '@/lib/currency-preference';
@@ -12,16 +14,34 @@ export default function RootLayout() {
   const systemScheme = useColorScheme();
   const [preference] = useThemePreference();
   const colorScheme = preference === 'system' ? systemScheme : preference;
+  const theme = useMoneyTheme();
 
   useEffect(() => {
     void loadThemePreference();
     void loadCurrencyPreference();
   }, []);
 
+  const navigationTheme = useMemo(() => {
+    const base = colorScheme === 'dark' ? DarkTheme : DefaultTheme;
+    const resolvedTheme = getMoneyTheme(colorScheme);
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: resolvedTheme.primary,
+        background: resolvedTheme.background,
+        card: resolvedTheme.surface,
+        text: resolvedTheme.textPrimary,
+        border: resolvedTheme.divider,
+        notification: resolvedTheme.expenseBright,
+      },
+    };
+  }, [colorScheme]);
+
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ backgroundColor: theme.background }}>
       <AppProvider>
-        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+        <ThemeProvider value={navigationTheme}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <RootStack />
         </ThemeProvider>
@@ -38,7 +58,7 @@ function RootStack() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
       <Stack.Screen name="index" />
       <Stack.Protected guard={!user}>
         <Stack.Screen name="(auth)" />

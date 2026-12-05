@@ -10,8 +10,8 @@ interface UserAvatarProps {
 }
 
 /**
- * Circular avatar inside a pine ring that shows the user's photo when available
- * and falls back to an initial monogram if unset or if loading fails.
+ * Circular avatar framed by a subtle gradient ring showing the user's photo when
+ * available, falling back cleanly to a high-contrast monogram.
  */
 export function UserAvatar({ uri, fallbackText, size = 38 }: UserAvatarProps) {
   const theme = useMoneyTheme();
@@ -19,63 +19,84 @@ export function UserAvatar({ uri, fallbackText, size = 38 }: UserAvatarProps) {
 
   const trimmedUri = uri?.trim();
   const showImage = Boolean(trimmedUri && failedUri !== trimmedUri);
-  const ringPadding = size >= 50 ? 3 : 2.5;
-  const ringRadius = (size + ringPadding * 2 + 4) / 2;
+  const ringThickness = size >= 52 ? 2.5 : 2;
+  const innerPad = 1.5;
+  const outerSize = size + (ringThickness + innerPad) * 2;
 
   return (
     <View
       style={[
-        styles.ring,
+        styles.gradientRing,
         {
-          borderColor: theme.pine,
-          padding: ringPadding,
-          borderRadius: ringRadius,
+          width: outerSize,
+          height: outerSize,
+          borderRadius: outerSize / 2,
+          padding: ringThickness,
+          backgroundColor: theme.primary,
+          experimental_backgroundImage: theme.gradients.heroFinance,
         },
       ]}
     >
       <View
         style={[
-          styles.avatar,
+          styles.innerHalo,
           {
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            backgroundColor: theme.pine,
+            borderRadius: (outerSize - ringThickness * 2) / 2,
+            padding: innerPad,
+            backgroundColor: theme.background,
           },
         ]}
-        accessibilityElementsHidden
       >
-        {showImage ? (
-          <Image
-            source={{ uri: trimmedUri }}
-            style={{ width: size, height: size }}
-            contentFit="cover"
-            transition={150}
-            onError={() => {
-              if (trimmedUri) setFailedUri(trimmedUri);
-            }}
-          />
-        ) : (
-          <Text
-            style={[
-              styles.initial,
-              {
-                color: theme.surface,
-                fontSize: Math.round(size * 0.41),
-              },
-            ]}
-          >
-            {fallbackText}
-          </Text>
-        )}
+        <View
+          style={[
+            styles.avatar,
+            {
+              width: size,
+              height: size,
+              borderRadius: size / 2,
+              backgroundColor: theme.primary,
+              experimental_backgroundImage: theme.gradients.heroNotes,
+            },
+          ]}
+          accessibilityElementsHidden
+        >
+          {showImage ? (
+            <Image
+              source={{ uri: trimmedUri }}
+              style={{ width: size, height: size }}
+              contentFit="cover"
+              transition={150}
+              onError={() => {
+                if (trimmedUri) setFailedUri(trimmedUri);
+              }}
+            />
+          ) : (
+            <Text
+              style={[
+                styles.initial,
+                {
+                  color: theme.onPrimary,
+                  fontSize: Math.round(size * 0.41),
+                },
+              ]}
+            >
+              {fallbackText}
+            </Text>
+          )}
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  ring: {
-    borderWidth: 1.5,
+  gradientRing: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  innerHalo: {
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   avatar: {
     overflow: 'hidden',
