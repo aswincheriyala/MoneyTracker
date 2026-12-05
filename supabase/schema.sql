@@ -116,3 +116,37 @@ alter table public.text_notes enable row level security;
 drop policy if exists "Text notes are private to owner" on public.text_notes;
 create policy "Text notes are private to owner" on public.text_notes
 for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- App version & non-blocking update alert configuration
+create table if not exists public.app_releases (
+  id uuid primary key default gen_random_uuid(),
+  platform text not null unique check (platform in ('all', 'android', 'ios')),
+  latest_version text not null,
+  release_title text,
+  release_notes text,
+  store_url text,
+  is_active boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists set_app_releases_updated_at on public.app_releases;
+create trigger set_app_releases_updated_at
+before update on public.app_releases
+for each row
+execute function public.set_updated_at();
+
+alter table public.app_releases enable row level security;
+
+drop policy if exists "App releases are publicly readable" on public.app_releases;
+create policy "App releases are publicly readable" on public.app_releases
+for select to anon, authenticated using (is_active = true);
+
+insert into public.app_releases (platform, latest_version, release_title, release_notes, store_url)
+values (
+  'all',
+  '1.0.1',
+  'Chit Note Update',
+  'Performance upgrades, smoother sync, and visual refinements.',
+  'https://play.google.com/store/apps/details?id=com.aswin.moneytracker'
+)
+on conflict (platform) do nothing;

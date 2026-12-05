@@ -1,4 +1,5 @@
 import { CurrencyPickerModal } from '@/components/currency-picker-modal';
+import { UpdateAvailableModal } from '@/components/update-available-modal';
 import { UserAvatar } from '@/components/user-avatar';
 import {
   getCardElevation,
@@ -8,9 +9,11 @@ import {
   useMoneyTheme,
 } from '@/constants/money-theme';
 import { useAppData } from '@/context/app-context';
+import type { AppUpdateInfo } from '@/lib/app-version';
 import { useCurrencyPreference } from '@/lib/currency-preference';
 import { formatCurrency, getNoteSummary } from '@/lib/finance';
 import { ThemePreference, useThemePreference } from '@/lib/theme-preference';
+import { checkForAppUpdate, getInstalledAppVersion } from '@/lib/update-check';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -55,6 +58,9 @@ export default function ProfileScreen() {
   } = useAppData();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [manualUpdateInfo, setManualUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const installedVersion = useMemo(() => getInstalledAppVersion(), []);
 
   const isGuest = Boolean(user?.isGuest);
   const isBusy = isSigningOut || isLinking || syncing;
@@ -130,6 +136,21 @@ export default function ProfileScreen() {
       await performSignOut();
     }
   }, [handleSync, performSignOut]);
+
+  const handleCheckForUpdates = useCallback(async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const info = await checkForAppUpdate();
+      if (info) {
+        setManualUpdateInfo(info);
+      } else {
+        Alert.alert('Up to date', `Chit Note v${installedVersion} is up to date.`);
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, [checkingUpdate, installedVersion]);
 
   const handleSignOut = useCallback(() => {
     if (isBusy) return;
@@ -436,6 +457,42 @@ export default function ProfileScreen() {
           )}
         </View>
 
+        {/* App Version */}
+        <View style={styles.sectionBlock}>
+          <Text style={styles.groupHeading}>ABOUT</Text>
+          <View style={styles.surfaceCard}>
+            <View style={styles.syncFooterRow}>
+              <View style={[styles.syncTitleGroup, styles.flexShrink]}>
+                <View style={[styles.settingIconBadge, { backgroundColor: theme.primarySoft }]}>
+                  <Feather name="info" size={16} color={theme.primaryBright} />
+                </View>
+                <View style={styles.flexShrink}>
+                  <Text style={styles.cardTitle}>Chit Note v{installedVersion}</Text>
+                  <Text style={styles.metaHint}>Auto-checks for new releases on launch</Text>
+                </View>
+              </View>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.versionCheckButton,
+                  checkingUpdate && styles.buttonDisabled,
+                  pressed && !checkingUpdate && styles.pressed,
+                ]}
+                onPress={() => void handleCheckForUpdates()}
+                disabled={checkingUpdate}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: checkingUpdate, busy: checkingUpdate }}
+              >
+                {checkingUpdate ? (
+                  <ActivityIndicator size="small" color={theme.primaryText} />
+                ) : (
+                  <Text style={styles.versionCheckText}>Check updates</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
         {/* Sign Out */}
         <Pressable
           style={({ pressed }) => [
@@ -466,6 +523,11 @@ export default function ProfileScreen() {
         selectedCode={currency.code}
         onSelect={setCurrency}
         onClose={() => setCurrencyModalOpen(false)}
+      />
+
+      <UpdateAvailableModal
+        update={manualUpdateInfo}
+        onDismiss={() => setManualUpdateInfo(null)}
       />
     </SafeAreaView>
   );
@@ -774,6 +836,23 @@ const makeStyles = (theme: MoneyThemeColors) =>
       color: theme.onPrimary,
       fontSize: 12.5,
       fontWeight: '800',
+    },
+    versionCheckButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.primarySoft,
+      borderWidth: 1,
+      borderColor: theme.primaryBorder,
+      borderRadius: Radii.pill,
+      paddingHorizontal: 13,
+      paddingVertical: 8,
+      minWidth: 112,
+    },
+    versionCheckText: {
+      color: theme.primaryText,
+      fontSize: 12.5,
+      fontWeight: '700',
     },
 
     /* Sign out */

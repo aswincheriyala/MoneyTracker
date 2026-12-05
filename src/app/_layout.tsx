@@ -1,12 +1,14 @@
+import { UpdateAvailableModal } from '@/components/update-available-modal';
 import { getMoneyTheme, useMoneyTheme } from '@/constants/money-theme';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo } from 'react';
-
 import { AppProvider, useAppData } from '@/context/app-context';
+import type { AppUpdateInfo } from '@/lib/app-version';
 import { loadCurrencyPreference } from '@/lib/currency-preference';
 import { loadThemePreference, useThemePreference } from '@/lib/theme-preference';
-import { useColorScheme } from 'react-native';
+import { checkForAppUpdate } from '@/lib/update-check';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 export default function RootLayout() {
@@ -52,23 +54,62 @@ export default function RootLayout() {
 
 function RootStack() {
   const { user, loading } = useAppData();
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const dismissedVersionRef = useRef<string | null>(null);
+  const checkingRef = useRef(false);
+
+  const runUpdateCheck = useCallback(async () => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+    try {
+      const info = await checkForAppUpdate();
+      if (info && info.latestVersion !== dismissedVersionRef.current) {
+        setUpdateInfo(info);
+      }
+    } finally {
+      checkingRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    void runUpdateCheck();
+
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void runUpdateCheck();
+      }
+    });
+    return () => subscription.remove();
+  }, [loading, runUpdateCheck]);
+
+  const handleDismissUpdate = useCallback(() => {
+    if (updateInfo) {
+      dismissedVersionRef.current = updateInfo.latestVersion;
+    }
+    setUpdateInfo(null);
+  }, [updateInfo]);
 
   if (loading) {
     return null;
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
-      <Stack.Screen name="index" />
-      <Stack.Protected guard={!user}>
-        <Stack.Screen name="(auth)" />
-      </Stack.Protected>
-      <Stack.Protected guard={!user || Boolean(user.isGuest)}>
-        <Stack.Screen name="auth/callback" />
-      </Stack.Protected>
-      <Stack.Protected guard={Boolean(user)}>
-        <Stack.Screen name="(app)" />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
+        <Stack.Screen name="index" />
+        <Stack.Protected guard={!user}>
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+        <Stack.Protected guard={!user || Boolean(user.isGuest)}>
+          <Stack.Screen name="auth/callback" />
+        </Stack.Protected>
+        <Stack.Protected guard={Boolean(user)}>
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+      </Stack>
+
+      <UpdateAvailableModal update={updateInfo} onDismiss={handleDismissUpdate} />
+    </>
   );
 }
