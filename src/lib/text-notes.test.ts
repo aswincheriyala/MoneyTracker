@@ -87,4 +87,29 @@ describe('text note helpers', () => {
       'Product Ideas\n\nOffline first sync and clean typography across screens.\n\n#work #roadmap',
     );
   });
+
+  it('maintains createdAt order by default even after editing an older note', () => {
+    const olderEdited: TextNote = {
+      ...baseNote,
+      id: 'tn-older',
+      title: 'Older Note',
+      createdAt: '2026-01-01T09:00:00.000Z',
+      updatedAt: '2026-01-10T15:00:00.000Z',
+    };
+    const newerUnedited: TextNote = {
+      ...baseNote,
+      id: 'tn-newer',
+      title: 'Newer Note',
+      createdAt: '2026-01-02T09:00:00.000Z',
+      updatedAt: '2026-01-02T09:00:00.000Z',
+    };
+
+    expect(filterAndSortTextNotes([olderEdited, newerUnedited]).map((n) => n.id)).toEqual([
+      'tn-newer',
+      'tn-older',
+    ]);
+    expect(
+      filterAndSortTextNotes([olderEdited, newerUnedited], { sort: 'updated' }).map((n) => n.id),
+    ).toEqual(['tn-older', 'tn-newer']);
+  });
 });

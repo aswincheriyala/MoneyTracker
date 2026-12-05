@@ -119,4 +119,17 @@ describe('sync helpers', () => {
     expect(batch.textNotesToUpsert.map((n) => n.title)).toEqual(['Fresh']);
     expect(batch.textNoteIdsToDelete).toEqual(['tn-del']);
   });
+
+  it('preserves deterministic createdAt ordering across sync reconciliation when remote rows shift', () => {
+    const first = { ...makeNote('n-b', 'First', '2026-01-05T00:00:00.000Z'), createdAt: '2026-01-01T00:00:00.000Z' };
+    const second = { ...makeNote('n-a', 'Second', '2026-01-01T00:00:00.000Z'), createdAt: '2026-01-02T00:00:00.000Z' };
+    // Simulate Postgres returning rows in heap/updated order (newer first? no, shifted order)
+    const reconciled = reconcileRemoteWithPending(
+      { notes: [first, second], entries: [], textNotes: [] },
+      { notes: [], entries: [], textNotes: [], changes: [] },
+      new Set(),
+      '2026-01-05T00:05:00.000Z',
+    );
+    expect(reconciled.notes.map((n) => n.id)).toEqual(['n-a', 'n-b']);
+  });
 });

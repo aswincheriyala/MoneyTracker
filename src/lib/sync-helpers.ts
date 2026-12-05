@@ -159,10 +159,17 @@ export function reconcileRemoteWithPending(
   for (const entryId of deletedEntryIds) entryMap.delete(entryId);
   for (const textNoteId of deletedTextNoteIds) textNoteMap.delete(textNoteId);
 
+  const sortByCreatedDesc = <T extends { id: string; createdAt: string }>(items: T[]): T[] =>
+    items.sort(
+      (a, b) =>
+        (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) ||
+        a.id.localeCompare(b.id),
+    );
+
   return {
-    notes: [...noteMap.values()],
-    entries: [...entryMap.values()],
-    textNotes: [...textNoteMap.values()],
+    notes: sortByCreatedDesc([...noteMap.values()]),
+    entries: sortByCreatedDesc([...entryMap.values()]),
+    textNotes: sortByCreatedDesc([...textNoteMap.values()]),
     changes: remainingChanges,
     lastSyncedAt: syncedAt,
   };

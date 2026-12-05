@@ -27,10 +27,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const SORT_CYCLE: { value: TextNoteSortOption; label: string }[] = [
+  { value: 'created', label: 'Created' },
   { value: 'updated', label: 'Recent' },
   { value: 'title', label: 'A–Z' },
   { value: 'words', label: 'Longest' },
-  { value: 'created', label: 'Created' },
 ];
 
 export default function TextNotesScreen() {

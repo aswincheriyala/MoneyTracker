@@ -178,13 +178,15 @@ async function readRemoteData(
   const { data: noteData, error: noteError } = await supabase
     .from('money_notes')
     .select('*')
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
   if (noteError) throw noteError;
 
   const { data: entryData, error: entryError } = await supabase
     .from('money_entries')
     .select('*')
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
   if (entryError) throw entryError;
 
   let textNotes = fallbackTextNotes;
@@ -192,7 +194,8 @@ async function readRemoteData(
   const { data: textNoteData, error: textNoteError } = await supabase
     .from('text_notes')
     .select('*')
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
   if (textNoteError) {
     if (isMissingTextNotesTable(textNoteError)) {
       textNotesAvailable = false;
@@ -1039,16 +1042,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: timestamp,
         updatedAt: timestamp,
       };
-    const clonedEntries = current.entries.filter((entry) => entry.noteId === noteId).map((entry): MoneyEntry => ({
-      ...entry,
-      id: makeId(),
-      noteId: newNote.id,
-      status: 'PENDING',
-      paidAt: undefined,
-      paymentReference: undefined,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    }));
+    const clonedEntries = current.entries
+      .filter((entry) => entry.noteId === noteId)
+      .map((entry, index): MoneyEntry => {
+        const entryTimestamp = new Date(Date.parse(timestamp) + index).toISOString();
+        return {
+          ...entry,
+          id: makeId(),
+          noteId: newNote.id,
+          status: 'PENDING',
+          paidAt: undefined,
+          paymentReference: undefined,
+          createdAt: entryTimestamp,
+          updatedAt: entryTimestamp,
+        };
+      });
     await saveLocalData({
       ...current,
       notes: [newNote, ...current.notes],

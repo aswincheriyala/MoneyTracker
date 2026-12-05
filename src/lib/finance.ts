@@ -95,20 +95,28 @@ export function getNoteSummary(note: MoneyNote, entries: MoneyEntry[]): NoteSumm
   };
 }
 
+function compareCreatedDesc(a: { id: string; createdAt: string }, b: { id: string; createdAt: string }): number {
+  return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) || a.id.localeCompare(b.id);
+}
+
 export function sortNotes(notes: MoneyNote[], entries: MoneyEntry[], option: SortOption): MoneyNote[] {
   const sorted = [...notes];
   switch (option) {
     case 'title':
-      return sorted.sort((a, b) => a.title.localeCompare(b.title));
+      return sorted.sort((a, b) => a.title.localeCompare(b.title) || compareCreatedDesc(a, b));
     case 'created':
-      return sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      return sorted.sort(compareCreatedDesc);
     case 'updated':
-      return sorted.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      return sorted.sort(
+        (a, b) =>
+          (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) ||
+          compareCreatedDesc(a, b),
+      );
     default:
       return sorted.sort((a, b) => {
         const aCount = entries.filter((entry) => entry.noteId === a.id).length;
         const bCount = entries.filter((entry) => entry.noteId === b.id).length;
-        return bCount - aCount;
+        return bCount - aCount || compareCreatedDesc(a, b);
       });
   }
 }
@@ -117,13 +125,17 @@ export function sortEntries(entries: MoneyEntry[], option: SortOption): MoneyEnt
   const sorted = [...entries];
   switch (option) {
     case 'title':
-      return sorted.sort((a, b) => a.title.localeCompare(b.title));
+      return sorted.sort((a, b) => a.title.localeCompare(b.title) || compareCreatedDesc(a, b));
     case 'amount':
-      return sorted.sort((a, b) => b.amountPaise - a.amountPaise);
+      return sorted.sort((a, b) => b.amountPaise - a.amountPaise || compareCreatedDesc(a, b));
     case 'created':
-      return sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      return sorted.sort(compareCreatedDesc);
     default:
-      return sorted.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      return sorted.sort(
+        (a, b) =>
+          (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) ||
+          compareCreatedDesc(a, b),
+      );
   }
 }
 

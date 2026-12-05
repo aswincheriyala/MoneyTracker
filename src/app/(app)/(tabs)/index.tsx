@@ -83,7 +83,9 @@ export default function HomeScreen() {
       : [...notes];
 
     return matching.sort(
-      (first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt),
+      (first, second) =>
+        (Date.parse(second.createdAt) || 0) - (Date.parse(first.createdAt) || 0) ||
+        first.id.localeCompare(second.id),
     );
   }, [notes, trimmedQuery]);
 

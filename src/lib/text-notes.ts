@@ -62,7 +62,7 @@ export function filterAndSortTextNotes(
     sort?: TextNoteSortOption;
   } = {},
 ): TextNote[] {
-  const { query = '', tag = null, filter = 'all', sort = 'updated' } = options;
+  const { query = '', tag = null, filter = 'all', sort = 'created' } = options;
   const lowerQuery = query.trim().toLowerCase();
   const normalizedTag = tag ? normalizeTag(tag) : null;
 
@@ -91,6 +91,10 @@ export function filterAndSortTextNotes(
     return true;
   });
 
+  const compareCreated = (a: TextNote, b: TextNote) =>
+    (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) ||
+    a.id.localeCompare(b.id);
+
   return [...filtered].sort((a, b) => {
     if (filter === 'all' && a.isPinned !== b.isPinned) {
       return a.isPinned ? -1 : 1;
@@ -98,13 +102,17 @@ export function filterAndSortTextNotes(
 
     switch (sort) {
       case 'title':
-        return getDisplayNoteTitle(a).localeCompare(getDisplayNoteTitle(b));
-      case 'created':
-        return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
+        return getDisplayNoteTitle(a).localeCompare(getDisplayNoteTitle(b)) || compareCreated(a, b);
+      case 'updated':
+        return (
+          (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) ||
+          compareCreated(a, b)
+        );
       case 'words':
-        return b.wordCount - a.wordCount;
+        return b.wordCount - a.wordCount || compareCreated(a, b);
+      case 'created':
       default:
-        return (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0);
+        return compareCreated(a, b);
     }
   });
 }
